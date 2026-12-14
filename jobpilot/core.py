@@ -28,6 +28,8 @@ def connect(demo=False, path=None):
         db.executescript(Path(__file__).with_name("schema.sql").read_text())
     if db.execute("pragma user_version").fetchone()[0] == 1:
         db.executescript(Path(__file__).with_name("mail.sql").read_text())
+    if db.execute("pragma user_version").fetchone()[0] == 2:
+        db.executescript(Path(__file__).with_name("handoff.sql").read_text())
     return db
 
 
@@ -356,6 +358,7 @@ def rank(db, at=None):
                 and m["score"] >= p.cutoff
                 and m["status"]
                 not in ("closed", "submitted", "employer replied", "needs-input")
+                and not submitted(db, i)
             )
             db.execute(
                 "insert or replace into matches values(?,?,?)",
@@ -381,34 +384,66 @@ STATES = [
 ]
 
 
+def submission_proof(receipt="", attest=False):
+    if receipt.strip():
+        return "receipt: " + receipt.strip()
+    if attest is True:
+        return "owner attestation"
+    raise ValueError("Receipt or explicit attestation required")
+
+
+def submitted(db, i):
+    return bool(
+        db.execute(
+            "select 1 from events where job=? and status in ('submitted','employer replied') limit 1",
+            (i,),
+        ).fetchone()
+    )
+
+
+def record_event(db, i, state, proof):
+    """Caller owns the transaction, including any associated handoff update."""
+    db.execute("insert or replace into applications values(?,?)", (i, state))
+    db.execute(
+        "insert into events(job,status,proof,created) values(?,?,?,?)",
+        (i, state, proof, now().isoformat()),
+    )
+
+
 def status(db, i, state, receipt="", attest=False):
     if state not in STATES or i not in jobs(db):
         raise ValueError("Unknown job or status")
-    proof = ""
-    if state == "submitted":
-        if receipt.strip():
-            proof = "receipt: " + receipt.strip()
-        elif attest:
-            proof = "owner attestation"
-        else:
-            raise ValueError("Receipt or explicit attestation required")
+    proof = submission_proof(receipt, attest) if state == "submitted" else ""
     with db:
-        db.execute("insert or replace into applications values(?,?)", (i, state))
+        db.execute("begin immediate")
+        if db.execute(
+            "select 1 from handoffs where job=? and phase in ('started','uncertain')",
+            (i,),
+        ).fetchone():
+            raise ValueError("Reconcile the open handoff in Application first.")
+        if submitted(db, i) and state not in ("employer replied", "closed"):
+            raise ValueError("Submission already recorded for this job.")
         db.execute(
-            "insert into events(job,status,proof,created) values(?,?,?,?)",
-            (i, state, proof, now().isoformat()),
+            "update handoffs set phase='invalidated',updated=? where job=? and phase='approved'",
+            (now().isoformat(), i),
         )
+        record_event(db, i, state, proof)
 
 
-def draft(db, i, *, persist=True):
-    m = next((r for r in rank(db) if r["id"] == i), None)
-    if not m or m["state"] != "eligible" or m["status"] == "closed":
+def current_kit(db, i):
+    """Rebuild without committing so an approval can verify it under a write lock."""
+    j = jobs(db).get(i)
+    if not j:
+        raise ValueError("Unknown job")
+    m = evaluate(j, profile(db), list(db.execute("select * from evidence")), now())
+    row = db.execute("select status from applications where job=?", (i,)).fetchone()
+    state = row[0] if row else "untracked"
+    if m["state"] != "eligible" or state == "closed":
         raise ValueError("Resolve eligibility and closure first")
     ev = [
         dict(db.execute("select * from evidence where id=?", (k,)).fetchone())
         for k in m["evidence"]
     ]
-    j = jobs(db)[i]
     kit = {
         "job": j.model_dump(mode="json"),
         "bullet_order": ev,
@@ -418,16 +453,21 @@ def draft(db, i, *, persist=True):
         + "\n".join(e["body"] for e in ev[:3])
         + "\n\nThank you for your consideration.",
     }
+    return kit, state
+
+
+def draft(db, i, *, persist=True):
+    kit, state = current_kit(db, i)
     if not persist:
         return kit
     with db:
         db.execute(
-            "insert or ignore into drafts(job,kit,created) values(?,?,?)",
+            "insert into drafts(job,kit,created) values(?,?,?) on conflict(job,kit) do update set created=excluded.created",
             (i, json.dumps(kit), now().isoformat()),
         )
-    if m["status"] == "untracked":
+    if state == "untracked":
         status(db, i, "shortlist")
-    if m["status"] in ("untracked", "shortlist"):
+    if state in ("untracked", "shortlist"):
         status(db, i, "drafted")
     return kit
 

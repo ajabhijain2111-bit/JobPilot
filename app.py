@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import streamlit as st
 
 from jobpilot import core as c
-from jobpilot import discovery, mail
+from jobpilot import discovery, handoff, handoff_ui, mail
 from jobpilot import polish as ai
 
 st.set_page_config(page_title="JobPilot", layout="wide")
@@ -328,15 +328,36 @@ def application():
     )
     m = rows[i]
     st.text(m["state"] + " · " + m["status"])
+    previous = handoff.latest(db, i)
+    if previous:
+        with st.expander("Manual handoff history"):
+            st.table(
+                [
+                    dict(r)
+                    for r in db.execute(
+                        "select id,phase,created,updated,proof from handoffs where job=? order by id desc",
+                        (i,),
+                    )
+                ]
+            )
+    if previous and previous["phase"] in ("started", "uncertain"):
+        handoff_ui.resolve(db, sample, i, previous)
+        return
+    sent = c.submitted(db, i)
+    if sent:
+        st.info(
+            "Submission or employer reply already recorded. Another handoff is blocked."
+        )
     if (
-        m["state"] == "eligible"
+        not sent
+        and m["state"] == "eligible"
         and m["status"] != "closed"
         and st.button("Prepare local kit")
     ):
         c.draft(db, i)
         st.rerun()
     row = db.execute(
-        "select kit from drafts where job=? order by id desc limit 1", (i,)
+        "select kit from drafts where job=? order by created desc,id desc limit 1", (i,)
     ).fetchone()
     if row:
         kit = json.loads(row[0])
@@ -348,17 +369,26 @@ def application():
             "Suggested bullet order · " + str([e["id"] for e in kit["bullet_order"]])
         )
         st.text("Missing answers · " + ", ".join(kit["missing"]))
-        st.link_button(
-            "Open official page manually",
-            kit["link"],
-            disabled=sample or m["state"] != "eligible" or m["status"] == "closed",
-        )
-        if (
-            not sample
+        current = (
+            not sent
             and m["state"] == "eligible"
-            and m["status"] != "closed"
+            and m["status"] not in ("closed", "needs-input")
             and kit == c.draft(db, i, persist=False)
-        ):
+        )
+        if not current and previous and previous["phase"] == "approved":
+            handoff.invalidate(db, i, previous["id"])
+        if current:
+            st.link_button(
+                "Inspect official listing and portal questions",
+                kit["link"],
+                disabled=sample,
+            )
+            handoff_ui.review(db, sample, i, kit, previous)
+        elif not sent:
+            st.caption(
+                "Resolve eligibility and any needs-input status, then prepare a current kit to enable review."
+            )
+        if not sample and current:
             with st.expander("Optional OpenAI polish"):
                 try:
                     payload, cost, key = ai.preview(kit)
@@ -376,10 +406,11 @@ def application():
                 except ValueError as e:
                     st.info(str(e))
     with st.form(f"status-{sample}-{i}", clear_on_submit=True):
+        states = ["employer replied", "closed"] if sent else c.STATES
         state = st.selectbox(
             "Record manual status",
-            c.STATES,
-            index=c.STATES.index(m["status"]) if m["status"] in c.STATES else 0,
+            states,
+            index=states.index(m["status"]) if m["status"] in states else 0,
         )
         proof = st.text_input("Portal or receipt reference")
         attest = st.checkbox("I personally submitted this application")

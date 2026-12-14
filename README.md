@@ -120,6 +120,20 @@ uv run --locked python -m jobpilot.discovery greenhouse example "Example Company
 uv run --locked python -m jobpilot.discovery github owner/repository
 ```
 
+## Milestone 4 · Review and manual submission
+
+JobPilot has no employer submission integration. You open the portal, fill in fields, attach files and submit yourself. Approval records your local decision. It does not grant access to an employer system. A public listing URL or a Gmail connection cannot authorize submission.
+
+1. Open **Application**, select an eligible role and prepare a current local kit. Inspect the official listing and all portal questions. The approval screen uses the displayed local draft. Optional OpenAI polish remains a separate suggestion.
+2. Set the question count and enter every required question and answer. Select the exact PDF or DOCX files you intend to attach, up to 10 MB each. Blank or duplicate questions and missing or placeholder answers block approval. JobPilot cannot see the portal, so you must verify that the list is complete. Never enter passwords, payment details or access codes.
+3. Check the company, role, requisition, destination URL, draft, answers, filenames, sizes and SHA-256 fingerprints. Confirm the details and choose **Approve this exact application**. Approval can be withdrawn. Changes to the reviewed information require fresh approval. If you change a local file, reselect it to refresh the uploaded snapshot.
+4. **Start manual handoff** rechecks eligibility and the saved kit, consumes the approval and records an open attempt before showing the link. The demo disables external links. In Private, verify the final destination and submit once yourself. Stop if any details change. JobPilot cannot prevent clicks or edits on a separate site.
+5. Record the outcome in **Application**. **Submitted** requires a receipt reference or personal attestation. Choose **uncertain** if the portal times out or you cannot confirm success. After an interruption, return to the same role to reconcile it. Only choose **not sent** after verifying no submission occurred. That decision allows a fresh review and approval. JobPilot never retries a submission.
+
+Existing applications submitted outside this workflow can still be recorded manually with proof. While a handoff is unresolved, normal status changes are blocked in both the CLI and UI. A recorded submission or employer reply blocks another handoff for that canonical job.
+
+SQLite schema version 3 adds handoff IDs, review fingerprints, phases, timestamps and confirmation evidence. It preserves earlier data. Portal answers and attachment bytes are held in the local UI session and excluded from the handoff table. Re-enter answers and reselect files if session state is lost before starting. The original resume is untouched. Keep receipt references short and private.
+
 ## Storage and checks
 
 Both personalized build prompts are private and ignored by Git. Keep all personal files under ignored `private/`. SQLite is plaintext. Protect the directory and backups with OS permissions. Avoid sharing terminal output. Never commit personal documents or secrets.
