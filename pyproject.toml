@@ -1,0 +1,18 @@
+[project]
+name = "jobpilot"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "streamlit>=1.42",
+    "pydantic>=2",
+    "pypdf",
+    "python-docx",
+    "python-dotenv",
+    "tzdata",
+    "beautifulsoup4>=4.15.0",
+    "google-auth-oauthlib>=1.5.0",
+    "requests>=2.34.2",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]

@@ -1,0 +1,11 @@
+title,company,description,location,posted,deadline,role,source,posting,requisition,url,years,mode,required,preferred,availability,authorization,must,open,hours,duration,remote_allowed
+Vision ML intern,Sample 1,Work with python and segmentation,India,2026-12-01,2030-06-30T12:00:00+05:30,internship,sample,1,R0,https://example.org/jobs/0,2030,remote,python|segmentation,numpy,yes,yes,yes,yes,yes,yes,yes
+Speech ML intern,Sample 2,Work with audio and python,India,2026-12-01,2030-06-30T12:00:00+05:30,internship,sample,2,R1,https://example.org/jobs/1,2030,remote,audio|python,pytorch|linux,yes,yes,yes,yes,yes,yes,yes
+Backend intern,Sample 3,Work with python and sql,India,2026-12-01,2030-06-30T12:00:00+05:30,internship,sample,3,R2,https://example.org/jobs/2,2030,remote,python|sql,redis,yes,yes,yes,yes,yes,yes,yes
+Final year only intern,Sample 4,Work with python,India,2026-12-01,2030-06-30T12:00:00+05:30,internship,sample,4,R3,https://example.org/jobs/3,2027,remote,python,,yes,yes,yes,yes,yes,yes,yes
+Closed ML intern,Sample 5,Work with python,India,2026-12-01,2030-06-30T12:00:00+05:30,internship,sample,5,R4,https://example.org/jobs/4,2030,remote,python,,yes,yes,yes,no,yes,yes,yes
+Global remote intern,Sample 6,Work with sql,,2026-12-01,2030-06-30T12:00:00+05:30,internship,sample,6,R5,https://example.org/jobs/5,2030,remote,sql,,yes,yes,yes,yes,yes,yes,
+Analytics intern,Sample 7,Work with sql and excel,India,2026-12-01,2030-06-30T12:00:00+05:30,internship,sample,7,R6,https://example.org/jobs/6,2030,remote,sql|excel,,yes,yes,yes,yes,yes,yes,yes
+Robotics intern,Sample 8,Work with ros,India,2026-12-01,2030-06-30T12:00:00+05:30,internship,sample,8,R7,https://example.org/jobs/7,2030,remote,ros,,yes,yes,yes,yes,yes,yes,yes
+Data platform intern,Sample 9,Work with python and spark,India,2026-12-01,2030-06-30T12:00:00+05:30,internship,sample,9,R8,https://example.org/jobs/8,2030,remote,python|spark,,,yes,yes,yes,yes,yes,yes
+Graduate engineer,Sample 10,Work with python,India,2026-12-01,2030-06-30T12:00:00+05:30,full-time,sample,10,R9,https://example.org/jobs/9,2030,remote,python,,yes,yes,yes,yes,yes,yes,yes

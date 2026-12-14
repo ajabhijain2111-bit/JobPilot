@@ -1,0 +1,22 @@
+{
+  "profile": {
+    "year": 2030
+  },
+  "evidence": [
+    {
+      "body": "I segmented synthetic satellite tiles using Python and NumPy.",
+      "skills": "python|segmentation|numpy",
+      "project": true
+    },
+    {
+      "body": "I classified audio clips with PyTorch.",
+      "skills": "audio|pytorch",
+      "project": true
+    },
+    {
+      "body": "I built a Python service to query a SQL catalog.",
+      "skills": "python|sql",
+      "project": true
+    }
+  ]
+}

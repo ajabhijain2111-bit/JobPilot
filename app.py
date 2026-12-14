@@ -1,0 +1,407 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import streamlit as st
+
+from jobpilot import core as c
+from jobpilot import mail
+from jobpilot import polish as ai
+
+st.set_page_config(page_title="JobPilot", layout="wide")
+st.sidebar.title("JobPilot")
+
+
+def reset_widgets():
+    for k in list(st.session_state):
+        if k != "workspace":
+            del st.session_state[k]
+
+
+sample = (
+    st.sidebar.radio(
+        "Workspace", ["Demo", "Private"], key="workspace", on_change=reset_widgets
+    )
+    == "Demo"
+)
+page = st.sidebar.radio(
+    "Navigate", ["Matches", "Profile", "Listings", "Application", "Alerts", "Budget"]
+)
+st.sidebar.caption("Local SQLite · Manual submission only")
+db = c.connect(sample)
+if sample and not db.execute("select 1 from profile").fetchone():
+    c.demo(db)
+if sample:
+    st.info("Synthetic demo · Switch to Private for your own documents and listings.")
+else:
+    for row in db.execute("select message from notifications where resolved=0"):
+        st.warning(row[0])
+st.title(page)
+
+
+def upload(ext, fn):
+    f = st.file_uploader("Choose a local file", type=ext, key=f"upload{sample}{ext[0]}")
+    if f and st.button("Import file"):
+        (c.ROOT / "private").mkdir(exist_ok=True)
+        with TemporaryDirectory(dir=c.ROOT / "private") as d:
+            p = Path(d) / Path(f.name).name
+            if (
+                p.suffix.lower().lstrip(".") not in ext
+                or p.parent != Path(d)
+                or ":" in p.name
+            ):
+                raise ValueError("Invalid upload name")
+            p.write_bytes(f.getvalue())
+            st.success(f"Imported · {fn(db, p)}")
+
+
+def profile():
+    p = c.profile(db)
+    with (
+        st.expander("Eligibility and ranking preferences", expanded=not p.year),
+        st.form(f"preferences-{sample}"),
+    ):
+        year = st.number_input(
+            "Graduation year", value=p.year, step=1, min_value=1900, max_value=2200
+        )
+        loc = st.text_input("Accepted locations · separate with |", p.locations)
+        modes = st.text_input("Work modes", p.modes)
+        roles = st.text_input("Role types", p.roles)
+        cutoff = st.slider("Minimum fit", 0, 100, p.cutoff)
+        if st.form_submit_button("Save preferences"):
+            c.save(
+                db,
+                c.Profile(
+                    year=year,
+                    locations=loc,
+                    modes=modes,
+                    roles=roles,
+                    cutoff=cutoff,
+                ),
+            )
+            st.rerun()
+    upload(["pdf", "docx"], c.extract)
+    choices = {r["id"]: r for r in db.execute("select * from suggestions")}
+    i = st.selectbox(
+        "Review an excerpt",
+        [0, *choices],
+        format_func=lambda k: f"{k} · {choices[k]['source']}" if k else "Manual entry",
+    )
+    with st.form(f"review-{sample}-{i}", clear_on_submit=True):
+        body = st.text_area(
+            "Edit one factual statement", choices[i]["body"] if i else ""
+        )
+        skills = st.text_input("Verified skill tags · separate with |")
+        project = st.checkbox("Project evidence")
+        if st.form_submit_button("Confirm reviewed evidence"):
+            c.confirm(db, body, skills, project, i)
+            st.rerun()
+    st.subheader("Verified evidence")
+    for e in db.execute("select * from evidence"):
+        st.text(f"#{e['id']} · {e['source']} · {e['tags']}\n{e['body']}")
+        if st.button("Return to review", key=f"undo{e['id']}"):
+            with db:
+                db.execute(
+                    "insert into suggestions(source,body) values(?,?)",
+                    (e["source"], e["body"]),
+                )
+                db.execute("delete from evidence where id=?", (e["id"],))
+            st.rerun()
+
+
+def listings():
+    upload(["csv"], c.import_csv)
+    items = c.jobs(db)
+    i = st.selectbox(
+        "Paste or review a listing",
+        [0, *items],
+        format_func=lambda k: f"{k} · {items[k].title}" if k else "New listing",
+    )
+    old = items[i].model_dump(mode="json") if i else {}
+    st.caption(
+        "Leave unknown fields blank. Use | between skills or accepted graduation years. For remote roles enter an explicitly permitted location."
+    )
+    labels = {
+        "availability": "Start date works for me",
+        "hours": "Weekly hours work for me",
+        "duration": "Duration works for me",
+        "remote_allowed": "Remote work allowed from my location",
+        "authorization": "Work authorization confirmed",
+        "must": "All other mandatory conditions met",
+        "open": "Confirmed open",
+        "years": "Accepted graduation years",
+        "deadline": "Deadline with offset · YYYY-MM-DDTHH:MM+05:30",
+        "posted": "Posted · YYYY-MM-DD",
+        "role": "Role type · internship or full-time",
+        "mode": "Mode · remote, onsite or hybrid",
+        "url": "Official HTTPS apply link",
+    }
+    with st.form(f"listing-{sample}-{i}"):
+        values = {}
+        cols = st.columns(2)
+        for n, k in enumerate(c.Job.model_fields):
+            label = labels.get(k, k.title())
+            v = old.get(k) or ""
+            col = cols[n % 2]
+            if k in (
+                "availability",
+                "hours",
+                "duration",
+                "remote_allowed",
+                "authorization",
+                "must",
+                "open",
+            ):
+                opts = ["", "yes", "no"]
+                value = col.selectbox(label, opts, index=opts.index(v))
+            elif k == "description":
+                value = col.text_area("Paste listing description", v)
+            else:
+                value = col.text_input(
+                    label,
+                    v,
+                    disabled=bool(
+                        i
+                        and (
+                            k in ("posting", "source", "requisition", "company")
+                            or (k == "url" and old.get("url"))
+                        )
+                    ),
+                )
+            if value:
+                values[k] = value
+        if st.form_submit_button("Save listing"):
+            j = c.Job(**values)
+            if i:
+                with db:
+                    db.execute(
+                        "update jobs set data=?,url=? where id=?",
+                        (j.model_dump_json(), c.canonical(j.url), i),
+                    )
+                st.success("Review saved")
+            else:
+                st.success(f"Canonical job #{c.add(db, j)}")
+    if i:
+        for r in db.execute("select * from sources where job=?", (i,)):
+            st.text(r["received"])
+            st.json(json.loads(r["original"]), expanded=False)
+
+
+def matches():
+    rows = c.rank(db)
+    best = [m for m in rows if m["actionable"]][:3]
+    review = [m for m in rows if m["state"] == "needs verification"]
+    st.caption(
+        "Fit prioritizes your review. Points cover required skills (60), projects (25) and preferred skills (15)."
+    )
+    tabs = st.tabs([f"Top three · {len(best)}", f"Verify · {len(review)}", "All roles"])
+    for tab, group in zip(tabs, [best, review, rows]):
+        with tab:
+            if not group:
+                st.info("No matches here yet. Check Profile and Listings.")
+            for m in group:
+                with st.container(border=True):
+                    st.text(f"#{m['id']}   {m['title']}   /   {m['company']}")
+                    st.progress(
+                        m["score"],
+                        text=f"{m['score']} fit · {m['state']} · {m['status']}",
+                    )
+                    st.text(
+                        f"Points {m['points']}   ·   Matched {', '.join(m['matched']) or 'none'}   ·   Gaps {', '.join(m['gaps']) or 'none'}"
+                    )
+                    for key in ("failed", "unknown", "duplicates"):
+                        if m[key]:
+                            st.text(f"{key.title()} · {m[key]}")
+                    for eid in m["evidence"]:
+                        st.text(
+                            f"#{eid}  "
+                            + db.execute(
+                                "select body from evidence where id=?", (eid,)
+                            ).fetchone()[0]
+                        )
+
+
+def application():
+    rows = {r["id"]: r for r in c.rank(db)}
+    if not rows:
+        return st.info("Import a listing first.")
+    i = st.selectbox(
+        "Role",
+        list(rows),
+        format_func=lambda k: f"{k} · {rows[k]['title']} / {rows[k]['company']}",
+    )
+    m = rows[i]
+    st.text(m["state"] + " · " + m["status"])
+    if (
+        m["state"] == "eligible"
+        and m["status"] != "closed"
+        and st.button("Prepare local kit")
+    ):
+        c.draft(db, i)
+        st.rerun()
+    row = db.execute(
+        "select kit from drafts where job=? order by id desc limit 1", (i,)
+    ).fetchone()
+    if row:
+        kit = json.loads(row[0])
+        st.caption(
+            "Last saved kit · Prepare again after changing evidence or requirements."
+        )
+        st.text(kit["text"])
+        st.text(
+            "Suggested bullet order · " + str([e["id"] for e in kit["bullet_order"]])
+        )
+        st.text("Missing answers · " + ", ".join(kit["missing"]))
+        st.link_button(
+            "Open official page manually",
+            kit["link"],
+            disabled=sample or m["state"] != "eligible" or m["status"] == "closed",
+        )
+        if (
+            not sample
+            and m["state"] == "eligible"
+            and m["status"] != "closed"
+            and kit == c.draft(db, i, persist=False)
+        ):
+            with st.expander("Optional OpenAI polish"):
+                try:
+                    payload, cost, key = ai.preview(kit)
+                    st.caption(
+                        f"Maximum estimate USD {cost / ai.USD:.7f} · Review the entire outgoing request"
+                    )
+                    st.json(payload)
+                    cached = db.execute(
+                        "select body from cache where fingerprint=?", (key,)
+                    ).fetchone()
+                    if cached:
+                        st.text(cached[0])
+                    elif st.button("Polish this draft with OpenAI", key=key):
+                        st.text(ai.polish(db, kit, payload["model"]))
+                except ValueError as e:
+                    st.info(str(e))
+    with st.form(f"status-{sample}-{i}", clear_on_submit=True):
+        state = st.selectbox(
+            "Record manual status",
+            c.STATES,
+            index=c.STATES.index(m["status"]) if m["status"] in c.STATES else 0,
+        )
+        proof = st.text_input("Portal or receipt reference")
+        attest = st.checkbox("I personally submitted this application")
+        if st.form_submit_button("Record event"):
+            c.status(db, i, state, proof, attest)
+            st.rerun()
+    st.table(
+        [
+            dict(r)
+            for r in db.execute(
+                "select created,status,proof from events where job=? order by id desc",
+                (i,),
+            )
+        ]
+    )
+
+
+def alerts():
+    if sample:
+        st.info("Gmail is off in Demo. Try a synthetic assessment here.")
+        if st.button("Simulate assessment"):
+            mail.ingest(
+                db,
+                "sample1",
+                "example",
+                b"Subject: Vision ML intern assessment\r\n\r\nSample 1",
+            )
+    else:
+        st.caption(
+            "Use the Gmail CLI to check for updates. Refresh this page to see new results."
+        )
+        st.button("Refresh alerts")
+    roles = mail.tracked(db)
+    st.subheader("Needs review")
+    reviews = list(db.execute("select * from inbox where kind='review'"))
+    if not reviews:
+        st.caption("No messages awaiting a decision.")
+    for r in reviews:
+        mid = r["id"]
+        st.link_button(
+            "Review " + r["category"] + " in Gmail", mail.link(mid), disabled=sample
+        )
+        with st.form("match" + mid):
+            job = st.selectbox(
+                "Assign to role",
+                [None, *roles],
+                format_func=lambda i: (
+                    f"#{i} · {roles[i].company} / {roles[i].title}" if i else "Dismiss"
+                ),
+            )
+            trust = st.checkbox("Trust this thread for future replies")
+            if st.form_submit_button("Save decision"):
+                mail.resolve(db, mid, job, trust)
+                st.rerun()
+    st.subheader("Updates")
+    for r in db.execute("select * from outbox order by rowid desc"):
+        with st.container(border=True):
+            st.text(r["body"])
+            st.caption("Email delivery · " + r["state"])
+            event = r["event"]
+            if r["state"] == "uncertain":
+                st.warning("Check Sent before recording a delivery outcome.")
+                for label, state in [
+                    ("Confirmed sent", "sent"),
+                    ("Confirmed unsent · allow retry", "pending"),
+                ]:
+                    if st.button(label, key=state + event):
+                        with db:
+                            db.execute(
+                                "update outbox set state=? where event=? and state='uncertain'",
+                                (state, event),
+                            )
+                        st.rerun()
+
+
+def budget():
+    if sample:
+        return st.info("Polish is disabled in the demo.")
+    limits = db.execute("select * from limits").fetchone()
+    st.metric(
+        "JobPilot only · estimated USD including pending",
+        f"{ai.spent(db) / ai.USD:.7f}",
+    )
+    st.caption(
+        "Account balance unknown. One attempt per Kolkata day. Pending charges remain reserved."
+    )
+    st.table(
+        [
+            dict(r)
+            for r in db.execute("select day,state,cost/10000000.0 as USD from ledger")
+        ]
+    )
+    cap = st.number_input(
+        "Lifetime budget in USD", min_value=0.0, value=limits["cap"] / ai.USD, step=0.01
+    )
+    if st.button("Confirm lifetime budget change"):
+        with db:
+            db.execute("update limits set cap=?", (round(cap * ai.USD),))
+        st.rerun()
+    if limits["paused"] and st.button("Re-enable paid mode"):
+        ai.resume(db)
+        st.rerun()
+
+
+try:
+    {
+        "Matches": matches,
+        "Profile": profile,
+        "Listings": listings,
+        "Application": application,
+        "Alerts": alerts,
+        "Budget": budget,
+    }[page]()
+except (ValueError, OSError) as e:
+    st.error(
+        "Check required fields, dates, file format and HTTPS link."
+        if hasattr(e, "errors")
+        else str(e)
+    )
+finally:
+    db.close()
