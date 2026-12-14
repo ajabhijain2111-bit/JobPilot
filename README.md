@@ -92,6 +92,34 @@ Protect the local OAuth files, which include plaintext refresh tokens. Revoke ac
 
 Schema version 2 adds message and thread IDs, classification, linked job, explicit deadline, timestamps, owner identity and a delivery queue. Original message bodies are processed in memory. Rules recognize common English phrasing and explicit ISO deadlines with UTC offsets. Unusual wording or HTML may be missed or misclassified. Verify deadlines against the original. A failed or interrupted send stays uncertain. Check Sent before confirming delivery or explicitly allowing another attempt. Replaying the same Gmail message ID cannot generate another alert.
 
+## Milestone 3 · Public discovery
+
+Open **Private → Discover**. The offline demo never contacts a job board or GitHub. Every preview requires an explicit request. No API key, paid model, GitHub login or background discovery is involved.
+
+### Find internships
+
+1. Choose an employer whose public board you may use. For a Greenhouse board at `https://job-boards.greenhouse.io/example`, enter `example` as the token, plus the company name you want to record. The example is illustrative.
+2. **Preview board** reads the [Greenhouse Job Board API](https://developers.greenhouse.io/job-board.html#list-jobs) with a single public listing GET including descriptions. Filters run locally. The default view looks for internship titles and India, selected Indian city or remote hints. Clear filters to see other locations and titles. A remote label can include restrictions.
+3. Review the posting, description and HTTPS destination, then choose **Import selected listing**. The provider posting ID and requisition are distinct. Reimport keeps existing records and your edits. Unknown eligibility stays in review. The original location label remains visible in Listings so you can verify location and work mode separately. An update timestamp does not establish when the role was posted.
+4. Verify the deadline, acceptance criteria and current availability yourself. Previews are snapshots. A missing listing on a later check does not automatically close an application. Paste jobs or import CSV in Listings for other providers. Submission remains manual.
+
+### Review a public project
+
+Enter one public `owner/repository` at a time. The app reads [repository metadata and language totals](https://docs.github.com/en/rest/repos/repos#list-repository-languages) plus an optional [README](https://docs.github.com/en/rest/repos/contents#get-a-repository-readme). It displays up to 1,500 README characters as plain text. Language totals describe the whole repository. Forks, team descriptions and dependencies cannot establish your authorship or proficiency.
+
+Write your contribution in your own words. **Send to local profile review** stores your statement, repository URL, retrieval time and README blob identifier when available. Only a separate confirmation in Profile makes it available for scoring and draft preparation. The model can select tone and excerpt order only. Unexpected output fields and changed evidence are rejected.
+
+Both adapters use fixed HTTPS API hosts, bounded response sizes and GET timeouts. They stop on redirects, denied access or [rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api). A failed connection or transient server error allows two retries with backoff. Respect each provider's terms and wait for access to reset before another request.
+
+Optional CLI equivalents use the private workspace. Replace all sample identifiers with your selections. Only the command with `--import-id` writes a listing.
+
+```sh
+uv run --locked python -m jobpilot.discovery greenhouse example "Example Company" --keyword python
+uv run --locked python -m jobpilot.discovery greenhouse example "Example Company" --all
+uv run --locked python -m jobpilot.discovery greenhouse example "Example Company" --import-id 123
+uv run --locked python -m jobpilot.discovery github owner/repository
+```
+
 ## Storage and checks
 
 Both personalized build prompts are private and ignored by Git. Keep all personal files under ignored `private/`. SQLite is plaintext. Protect the directory and backups with OS permissions. Avoid sharing terminal output. Never commit personal documents or secrets.

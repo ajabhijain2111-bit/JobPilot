@@ -85,6 +85,7 @@ class Job(Data):
     company: str
     description: str = ""
     location: str = ""
+    location_label: str = ""
     posted: date | None = None
     deadline: datetime | None = None
     role: str = ""

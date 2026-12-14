@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import streamlit as st
 
 from jobpilot import core as c
-from jobpilot import mail
+from jobpilot import discovery, mail
 from jobpilot import polish as ai
 
 st.set_page_config(page_title="JobPilot", layout="wide")
@@ -25,7 +25,8 @@ sample = (
     == "Demo"
 )
 page = st.sidebar.radio(
-    "Navigate", ["Matches", "Profile", "Listings", "Application", "Alerts", "Budget"]
+    "Navigate",
+    ["Matches", "Discover", "Profile", "Listings", "Application", "Alerts", "Budget"],
 )
 st.sidebar.caption("Local SQLite · Manual submission only")
 db = c.connect(sample)
@@ -109,6 +110,92 @@ def profile():
             st.rerun()
 
 
+def discover():
+    if sample:
+        st.info(
+            "Public lookups are disabled in Demo. Switch to Private to preview a Greenhouse board or GitHub project."
+        )
+        return
+    boards, projects = st.tabs(["Greenhouse jobs", "GitHub projects"])
+    with boards:
+        st.caption(
+            "Choose a public board you have permission to use. Only its board token goes to Greenhouse. Filters run locally."
+        )
+        with st.form("board"):
+            token = st.text_input(
+                "Greenhouse board token",
+                help="The company identifier in job-boards.greenhouse.io/company",
+            )
+            company = st.text_input("Company name for your records")
+            if st.form_submit_button("Preview board"):
+                st.session_state.pop("feed", None)
+                st.session_state.feed = discovery.greenhouse(token, company)
+        feed = st.session_state.get("feed")
+        if feed:
+            st.caption(
+                f"Retrieved {feed.fetched} · {len(feed.jobs)} listings · {feed.skipped} skipped"
+            )
+            interns = st.checkbox("Internship titles only", True)
+            region = st.checkbox("India or remote location hints", True)
+            keyword = st.text_input("Search titles and descriptions")
+            results = discovery.shortlist(
+                feed, interns=interns, region=region, keyword=keyword
+            )
+            if results:
+                st.caption(
+                    f"{len(results)} matches · Location hints do not establish eligibility."
+                )
+                j = st.selectbox(
+                    "Select a posting",
+                    results,
+                    format_func=lambda x: (
+                        f"{x.company} / {x.title} · {x.location_label} · {x.posting}"
+                    ),
+                )
+                st.text(
+                    f"{j.source} · {j.requisition or 'No requisition listed'}\n{j.url}"
+                )
+                st.text(j.description or "No description")
+                if st.button(
+                    "Import selected listing", key=f"import-{j.source}-{j.posting}"
+                ):
+                    st.success(
+                        f"Job #{c.add(db, j)} · Review location, requirements and dates in Listings. Existing entries keep their saved details."
+                    )
+            else:
+                st.info(
+                    "No matching listings. Try clearing the filters or paste a job in Listings."
+                )
+    with projects:
+        st.caption(
+            "Only the named public repository is queried. No GitHub account connection is used."
+        )
+        with st.form("repository"):
+            name = st.text_input("Public owner/repository")
+            if st.form_submit_button("Preview GitHub project"):
+                st.session_state.pop("project_preview", None)
+                st.session_state.project_preview = discovery.github(name)
+        repo = st.session_state.get("project_preview")
+        if repo:
+            st.text(repo.source)
+            st.text(repo.description)
+            st.text(
+                "Repository languages · " + (", ".join(repo.languages) or "Unavailable")
+            )
+            st.text(repo.excerpt or "README excerpt unavailable")
+            st.warning(
+                ("Forked repository. " if repo.fork else "")
+                + "Repository content cannot establish your individual work, skills or results. Describe only what you can verify."
+            )
+            with st.form("contribution-" + repo.name, clear_on_submit=True):
+                body = st.text_area("What did you personally contribute?")
+                if st.form_submit_button("Send to local profile review"):
+                    discovery.suggest(db, repo, body)
+                    st.success(
+                        "Pending review in Profile. Confirm your statement and skill tags there."
+                    )
+
+
 def listings():
     upload(["csv"], c.import_csv)
     items = c.jobs(db)
@@ -118,6 +205,11 @@ def listings():
         format_func=lambda k: f"{k} · {items[k].title}" if k else "New listing",
     )
     old = items[i].model_dump(mode="json") if i else {}
+    if old.get("location_label"):
+        st.text("Original location · " + old["location_label"])
+        st.caption(
+            "Verify the applicable location before entering it below. Check remote permission separately."
+        )
     st.caption(
         "Leave unknown fields blank. Use | between skills or accepted graduation years. For remote roles enter an explicitly permitted location."
     )
@@ -140,6 +232,10 @@ def listings():
         values = {}
         cols = st.columns(2)
         for n, k in enumerate(c.Job.model_fields):
+            if k == "location_label":
+                if old.get(k):
+                    values[k] = old[k]
+                continue
             label = labels.get(k, k.title())
             v = old.get(k) or ""
             col = cols[n % 2]
@@ -391,6 +487,7 @@ def budget():
 try:
     {
         "Matches": matches,
+        "Discover": discover,
         "Profile": profile,
         "Listings": listings,
         "Application": application,

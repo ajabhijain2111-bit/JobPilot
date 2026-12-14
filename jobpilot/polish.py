@@ -114,6 +114,8 @@ def render(kit, data):
             if c["type"] == "output_text"
         )
     )
+    if not isinstance(result, dict) or set(result) != {"order", "tone"}:
+        raise ValueError("Unexpected output")
     order = result["order"]
     rows = kit["bullet_order"][:3]
     if (
@@ -138,6 +140,12 @@ def polish(db, kit, model=None, transport=None, secret=None):
     payload, cost, key = preview(kit, model)
     with db:
         db.execute("begin immediate")
+        for row in kit["bullet_order"]:
+            verified = db.execute(
+                "select * from evidence where id=?", (row["id"],)
+            ).fetchone()
+            if not verified or dict(verified) != row:
+                return "Evidence changed. Prepare a new local kit."
         cached = db.execute(
             "select body from cache where fingerprint=?", (key,)
         ).fetchone()
