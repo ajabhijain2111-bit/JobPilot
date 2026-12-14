@@ -2,21 +2,42 @@
 
 import streamlit as st
 
-from . import applications, core, gmail, handoff
+from . import applications, core, gmail, handoff, resumes
 
 
 def setup(db):
-    ready = gmail.token_path("applications").is_file()
     row = db.execute("select owner from mailbox").fetchone()
-    with st.expander("Gmail for applications", expanded=not ready):
-        if ready and row:
-            st.text(
-                "Local authorization saved for "
-                + row[0]
-                + ". Account access is checked at send time."
-            )
+    ready = bool(row and gmail.token_path("applications").is_file())
+    if ready:
+        st.text("Gmail authorization saved for " + row[0])
+        if st.button("Check Gmail connection"):
+            try:
+                creds = gmail.load("applications")
+                owner = gmail.check_owner(db, creds, "applications")
+            except Exception:  # noqa: BLE001 - keep provider errors private
+                st.warning(
+                    "Could not verify Gmail. Check your network and retry. If this continues, reconnect below."
+                )
+            else:
+                if (
+                    resumes.PROFILE.is_file()
+                    and owner != resumes.load().email.casefold()
+                ):
+                    st.warning(
+                        "The Google account differs from the address on your resume."
+                    )
+                else:
+                    st.success(
+                        "Gmail connected. Account verified and send permission saved. No email was sent."
+                    )
         else:
-            st.info("Sending is off. No Gmail application authorization is saved.")
+            st.caption(
+                "Access is checked again before sending. Reconnect only if needed."
+            )
+    else:
+        st.info("Sending is off. No Gmail application authorization is saved.")
+    label = "Reconnect Gmail for applications" if ready else "Gmail for applications"
+    with st.expander(label, expanded=not ready):
         st.caption(
             "Enable the Gmail API and use the Google account shown on your resume. This permission is separate from reply alerts."
         )
@@ -42,7 +63,9 @@ def setup(db):
             st.caption(
                 "On Google's consent screen, select ‘Send email on your behalf’. Return here to confirm the connection."
             )
-            if st.button("Connect Gmail for applications"):
+            if st.button(
+                "Sign in again" if ready else "Connect Gmail for applications"
+            ):
                 try:
                     gmail.authorize(db, "applications")
                 except gmail.ConsentError as exc:

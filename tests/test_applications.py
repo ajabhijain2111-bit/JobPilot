@@ -312,6 +312,18 @@ def test_ui_approval(setup, monkeypatch, tmp_path):
     )
     app = AppTest.from_file(str(core.ROOT / "app.py"), default_timeout=20).run()
     app.radio[1].set_value("Resumes").run()
+    assert not any(b.label == "Connect Gmail for applications" for b in app.button)
+    verify = next(b for b in app.button if b.label == "Check Gmail connection")
+    verify.click().run()
+    assert any("Gmail connected" in s.value for s in app.success)
+    with monkeypatch.context() as patch:
+        patch.setattr(gmail, "load", Mock(side_effect=ValueError("sensitive")))
+        next(b for b in app.button if b.label == "Check Gmail connection").click().run()
+        assert any("Could not verify Gmail" in w.value for w in app.warning)
+        assert not app.exception and all(
+            "sensitive" not in w.value for w in app.warning
+        )
+    client.post.assert_not_called()
     app.text_input[0].set_value("jobs@example.org")
     app.text_area[0].set_value("Apply by email at jobs@example.org").run()
     assert not app.exception
