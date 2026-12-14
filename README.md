@@ -6,7 +6,6 @@ Local internship matching and manual application tracking for one owner. Milesto
 
 ```powershell
 uv sync --locked
-.\.venv\Scripts\python -m jobpilot demo
 .\.venv\Scripts\python -m streamlit run app.py
 ```
 
@@ -14,11 +13,29 @@ uv sync --locked
 
 ```sh
 uv sync --locked
-.venv/bin/python -m jobpilot demo
 .venv/bin/python -m streamlit run app.py
 ```
 
 Open [JobPilot](http://127.0.0.1:8501) on the same computer. Stop with Ctrl+C. The project config binds Streamlit to loopback and disables usage telemetry. Keep the app local. There is no login.
+
+## Daily India search
+
+The app opens in **Private → Daily search**. On Windows you can double-click **Start JobPilot.cmd** after installation. The dashboard is independent of the scheduled worker. Closing the dashboard leaves the schedule in place. Demo is optional and uses a different database.
+
+For a new installation on Windows with India Standard Time, register the current-user task once in PowerShell, then enable discovery. The second command also checks today's boards if it is past 9 AM IST.
+
+```powershell
+.\schedule.ps1
+.\.venv\Scripts\python -m jobpilot.daily resume
+```
+
+**Pause daily search** stops future checks and discards results of a board request in progress. **Resume daily search** restores the schedule and preserves applications. **Check now** performs a manual refresh. Click **Refresh results** to see progress. The daily task runs at 9 AM IST and catches up at sign-in. Your PC must be on, online and signed in. A missed day does not create a backlog of applications. To unregister the task run `.\schedule.ps1 -Remove`. On macOS or Linux, schedule `.venv/bin/python -m jobpilot.daily tick` from the project directory at 09:00 Asia/Kolkata and enable discovery in the UI.
+
+The seven initial public boards are Enterpret, Hevo Data, Wayground, Merkle Science, Composio, Airbound and Atlys. Use **Manage company boards** to choose more. These [Greenhouse](https://developers.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api) and [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) searches use public listing endpoints. They cover configured employers only. The location filter looks for India, known Indian locations or an explicit Indian country code. Generic remote roles are excluded. Confirm the actual location and other eligibility details before applying. Turn off the technical title filter to see all imported internships. Last seen dates reflect observations. Missing listings are retained for review.
+
+**Optional broader coverage** uses a free [Jooble India API key](https://in.jooble.org/api/about). Set `JOOBLE_IN_API_KEY` in the ignored local `.env` file using a text editor. Keep the key private. A US key does not work for India. JobPilot queries the first page for five technical internship searches per run. A local ceiling of 90 attempts per UTC day leaves room under [Jooble's free 100 request limit](https://help.jooble.org/en/support/solutions/articles/60001448238-rest-api-documentation). Other apps may use the same allowance. Jooble links are discovery leads. Verify and enter the employer's official apply URL separately.
+
+Schema version 4 stores board settings, run results and job sightings in `private/owner.sqlite`. Keep this file across restarts. Searches never submit applications or contact recruiters. Repeated posting IDs, canonical links and matching company requisitions reuse records. Potential duplicate applications across sites are blocked for review when a similar job is already submitted or unresolved. Record external submissions in Application so the tracker knows about them. The pause control covers job discovery only. Gmail has its own optional worker.
 
 ## Walkthrough
 

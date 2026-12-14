@@ -78,6 +78,10 @@ def validate(db, packet):
     packet.check()
     if core.submitted(db, packet.job):
         raise ValueError("Already submitted.")
+    if other := core.prior_application(db, packet.job):
+        raise ValueError(
+            f"Possible previous application #{other}. Verify distinct requisition IDs before continuing."
+        )
     kit, state = core.current_kit(db, packet.job)
     if state in ("needs-input", "untracked", "shortlist") or kit != packet.kit:
         raise ValueError("Resolve missing inputs and prepare a current kit.")

@@ -30,6 +30,8 @@ def connect(demo=False, path=None):
         db.executescript(Path(__file__).with_name("mail.sql").read_text())
     if db.execute("pragma user_version").fetchone()[0] == 2:
         db.executescript(Path(__file__).with_name("handoff.sql").read_text())
+    if db.execute("pragma user_version").fetchone()[0] == 3:
+        db.executescript(Path(__file__).with_name("daily.sql").read_text())
     return db
 
 
@@ -88,6 +90,7 @@ class Job(Data):
     description: str = ""
     location: str = ""
     location_label: str = ""
+    listing_url: str = ""
     posted: date | None = None
     deadline: datetime | None = None
     role: str = ""
@@ -121,7 +124,7 @@ class Job(Data):
             raise ValueError("Enter a deadline time or leave blank")
         return v
 
-    @field_validator("url")
+    @field_validator("url", "listing_url")
     @classmethod
     def check(cls, v):
         canonical(v)
@@ -214,54 +217,89 @@ def possible(a, b):
     )
 
 
+def prior_application(db, job_id):
+    """Block a repeated handoff even if a second platform uses its own posting ID."""
+    items = jobs(db)
+    j = items[job_id]
+    candidates = db.execute("""select job from events where status in ('submitted','employer replied')
+        union select job from handoffs where phase in ('started','uncertain','submitted')""")
+    for (other,) in candidates:
+        if job_id == other:
+            continue
+        previous = items[other]
+        if (
+            j.requisition
+            and previous.requisition
+            and j.requisition != previous.requisition
+        ):
+            continue
+        if possible(j, previous) or (
+            j.url and canonical(j.url) == canonical(previous.url)
+        ):
+            return other
+    return None
+
+
 def add(db, j):
-    url = canonical(j.url)
     with db:
         db.execute("begin immediate")
-        if j.source and j.posting:
-            row = db.execute(
-                "select job from sources where source=? and posting=?",
-                (j.source, j.posting),
-            ).fetchone()
-            if row:
-                known = Job.model_validate_json(
-                    db.execute(
-                        "select data from jobs where id=?", (row[0],)
-                    ).fetchone()[0]
-                )
-                if (
-                    known.requisition
-                    and j.requisition
-                    and known.requisition != j.requisition
-                ):
-                    raise ValueError(
-                        "Posting ID conflicts with an existing requisition. Review the source and posting ID."
-                    )
-                return row[0]
-        key = None
-        for row in db.execute("select * from jobs where url=?", (url,)):
-            old = Job.model_validate_json(row["data"])
+        return insert_job(db, j)
+
+
+def insert_job(db, j):
+    """Add a canonical job inside a transaction held by the caller."""
+    url = canonical(j.url)
+    if j.source and j.posting:
+        row = db.execute(
+            "select job from sources where source=? and posting=?",
+            (j.source, j.posting),
+        ).fetchone()
+        if row:
+            known = Job.model_validate_json(
+                db.execute("select data from jobs where id=?", (row[0],)).fetchone()[0]
+            )
             if (
-                old.requisition == j.requisition
-                and old.company.casefold() == j.company.casefold()
+                known.requisition
+                and j.requisition
+                and known.requisition != j.requisition
+            ):
+                raise ValueError(
+                    "Posting ID conflicts with an existing requisition. Review the source and posting ID."
+                )
+            return row[0]
+    key = None
+    if j.requisition:
+        for row in db.execute("select id,data from jobs"):
+            prior = Job.model_validate_json(row["data"])
+            if (
+                prior.company.casefold() == j.company.casefold()
+                and prior.requisition == j.requisition
             ):
                 key = row["id"]
                 break
-        if not key:
-            key = db.execute(
-                "insert into jobs(data,url) values(?,?)", (j.model_dump_json(), url)
-            ).lastrowid
-        db.execute(
-            "insert into sources(job,source,posting,original,received) values(?,?,?,?,?)",
-            (
-                key,
-                j.source,
-                j.posting if j.source and j.posting else None,
-                j.model_dump_json(),
-                now().isoformat(),
-            ),
-        )
-        return key
+    for row in db.execute("select * from jobs where url=?", (url,)):
+        old = Job.model_validate_json(row["data"])
+        if (
+            old.requisition == j.requisition
+            and old.company.casefold() == j.company.casefold()
+        ):
+            key = row["id"]
+            break
+    if not key:
+        key = db.execute(
+            "insert into jobs(data,url) values(?,?)", (j.model_dump_json(), url)
+        ).lastrowid
+    db.execute(
+        "insert into sources(job,source,posting,original,received) values(?,?,?,?,?)",
+        (
+            key,
+            j.source,
+            j.posting if j.source and j.posting else None,
+            j.model_dump_json(),
+            now().isoformat(),
+        ),
+    )
+    return key
 
 
 def import_csv(db, path):
@@ -423,6 +461,10 @@ def status(db, i, state, receipt="", attest=False):
             raise ValueError("Reconcile the open handoff in Application first.")
         if submitted(db, i) and state not in ("employer replied", "closed"):
             raise ValueError("Submission already recorded for this job.")
+        if state == "submitted" and (other := prior_application(db, i)):
+            raise ValueError(
+                f"Check possible previous submission #{other} and verify distinct requisition IDs first."
+            )
         db.execute(
             "update handoffs set phase='invalidated',updated=? where job=? and phase='approved'",
             (now().isoformat(), i),

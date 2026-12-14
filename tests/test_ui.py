@@ -12,6 +12,8 @@ def test_navigation_and_import(monkeypatch, tmp_path):
     monkeypatch.setattr(core, "connect", isolated)
     app = AppTest.from_file(str(core.ROOT / "app.py"), default_timeout=20).run()
     assert not app.exception
+    assert app.radio[0].value == "Private"
+    app.radio[0].set_value("Demo").run()
     for page in ("Profile", "Listings", "Application", "Alerts", "Budget", "Matches"):
         app.radio[1].set_value(page).run()
         assert not app.exception

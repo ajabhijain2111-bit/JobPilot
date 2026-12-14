@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 from . import core
 
 BOARD = "https://boards-api.greenhouse.io/v1/boards/"
+LEVER = "https://api.lever.co/v0/postings/"
+ASHBY = "https://api.ashbyhq.com/posting-api/job-board/"
 REPOS = "https://api.github.com/repos/"
 MAX_BYTES = 12_000_000
 INTERNSHIP = re.compile(r"\b(?:interns?|internships?)\b", re.IGNORECASE)
@@ -24,7 +26,7 @@ REGION = re.compile(
 
 
 def read(url, *, optional=False):
-    if not url.startswith((BOARD, REPOS)):
+    if not url.startswith((BOARD, REPOS, LEVER, ASHBY)):
         raise ValueError("Unsupported public endpoint.")
     with requests.Session() as session:
         session.trust_env = False  # Avoid ambient .netrc credentials.
@@ -60,6 +62,8 @@ def read(url, *, optional=False):
                             data = json.loads(buf)
                         except (ValueError, RecursionError):
                             raise ValueError("Invalid public response.") from None
+                        if url.startswith(LEVER) and isinstance(data, list):
+                            return {"jobs": data}
                         if not isinstance(data, dict):
                             raise ValueError("Expected a public object.")
                         return data

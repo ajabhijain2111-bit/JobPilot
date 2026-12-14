@@ -155,6 +155,7 @@ def test_ui_handoff(monkeypatch, tmp_path):
     connect = c.connect
     monkeypatch.setattr(c, "connect", lambda demo: connect(path=tmp_path / "demo.db"))
     app = AppTest.from_file(str(c.ROOT / "app.py"), default_timeout=20).run()
+    app.radio[0].set_value("Demo").run()
     app.radio[1].set_value("Application").run()
 
     def click(label):
@@ -192,7 +193,7 @@ def test_upgrade_and_listing_edits(tmp_path):
     d.commit()
     d.close()
     d = c.connect(path=path)
-    assert d.execute("pragma user_version").fetchone()[0] == 3
+    assert d.execute("pragma user_version").fetchone()[0] == 4
     assert d.execute("select message from notifications").fetchone()[0] == "existing"
     kit = c.demo(d)[0]
     packet = h.Packet(job=1, kit=kit, answers=[], files=[])

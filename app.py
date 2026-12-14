@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import streamlit as st
 
 from jobpilot import core as c
-from jobpilot import discovery, handoff, handoff_ui, mail
+from jobpilot import daily_ui, discovery, handoff, handoff_ui, mail
 from jobpilot import polish as ai
 
 st.set_page_config(page_title="JobPilot", layout="wide")
@@ -14,19 +14,29 @@ st.sidebar.title("JobPilot")
 
 def reset_widgets():
     for k in list(st.session_state):
-        if k != "workspace":
+        if k not in ("workspace", "page"):
             del st.session_state[k]
 
 
 sample = (
     st.sidebar.radio(
-        "Workspace", ["Demo", "Private"], key="workspace", on_change=reset_widgets
+        "Workspace", ["Private", "Demo"], key="workspace", on_change=reset_widgets
     )
     == "Demo"
 )
 page = st.sidebar.radio(
     "Navigate",
-    ["Matches", "Discover", "Profile", "Listings", "Application", "Alerts", "Budget"],
+    [
+        "Daily search",
+        "Matches",
+        "Discover",
+        "Profile",
+        "Listings",
+        "Application",
+        "Alerts",
+        "Budget",
+    ],
+    key="page",
 )
 st.sidebar.caption("Local SQLite · Manual submission only")
 db = c.connect(sample)
@@ -202,9 +212,16 @@ def listings():
     i = st.selectbox(
         "Paste or review a listing",
         [0, *items],
+        key="listing_choice",
         format_func=lambda k: f"{k} · {items[k].title}" if k else "New listing",
     )
     old = items[i].model_dump(mode="json") if i else {}
+    if old.get("listing_url"):
+        st.link_button(
+            "Review source listing · verify employer URL separately",
+            old["listing_url"],
+            disabled=sample,
+        )
     if old.get("location_label"):
         st.text("Original location · " + old["location_label"])
         st.caption(
@@ -232,7 +249,7 @@ def listings():
         values = {}
         cols = st.columns(2)
         for n, k in enumerate(c.Job.model_fields):
-            if k == "location_label":
+            if k in ("location_label", "listing_url"):
                 if old.get(k):
                     values[k] = old[k]
                 continue
@@ -259,7 +276,8 @@ def listings():
                     disabled=bool(
                         i
                         and (
-                            k in ("posting", "source", "requisition", "company")
+                            k in ("posting", "source", "company")
+                            or (k == "requisition" and old.get("requisition"))
                             or (k == "url" and old.get("url"))
                         )
                     ),
@@ -517,6 +535,7 @@ def budget():
 
 try:
     {
+        "Daily search": lambda: daily_ui.dashboard(db, sample),
         "Matches": matches,
         "Discover": discover,
         "Profile": profile,

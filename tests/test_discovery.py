@@ -164,6 +164,7 @@ def test_ui(monkeypatch, tmp_path):
     reader = Mock(return_value={"jobs": [POST]})
     monkeypatch.setattr(d, "read", reader)
     app = AppTest.from_file(str(core.ROOT / "app.py"), default_timeout=20).run()
+    app.radio[0].set_value("Demo").run()
     app.radio[1].set_value("Discover").run()
     assert not app.exception and not app.button
     app.radio[0].set_value("Private").run()
