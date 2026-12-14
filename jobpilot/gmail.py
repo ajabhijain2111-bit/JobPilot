@@ -11,7 +11,8 @@ from email.utils import parseaddr
 import requests
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
+from google_auth_oauthlib.flow import InstalledAppFlow, WSGITimeoutError
+from oauthlib.oauth2 import AccessDeniedError, InvalidClientError, InvalidGrantError
 
 from . import core, mail
 
@@ -83,6 +84,11 @@ def identity(creds, mode):
 
 def check_owner(db, creds, mode, setup=False):
     owner = identity(creds, mode)
+    if setup and mode == "applications":
+        from . import resumes
+
+        if owner != resumes.load().email.casefold():
+            raise ValueError("Account mismatch")
     with db:
         db.execute("begin immediate")
         row = db.execute("select owner from mailbox").fetchone()
@@ -116,23 +122,80 @@ def oauth_client(mode):
     return {key: client}, WEB_PORT if web else 0
 
 
+class ConsentError(Exception):
+    """Only static, user-safe messages may be displayed."""
+
+
+def permission_error(mode):
+    if mode == "applications":
+        return ConsentError(
+            "Google returned different permissions. Reconnect and select "
+            "‘Send email on your behalf’ on Google's consent screen before continuing."
+        )
+    return ConsentError(
+        "Google returned different permissions. Review the requested access."
+    )
+
+
 def authorize(db, mode):
     config, port = oauth_client(mode)
     flow = InstalledAppFlow.from_client_config(config, SCOPES[mode])
-    creds = flow.run_local_server(
-        host="127.0.0.1",
-        port=port,
-        redirect_uri_trailing_slash=True,
-        prompt="consent",
-        authorization_prompt_message="",
-        timeout_seconds=180,
-    )
-    if not creds.refresh_token or set(creds.granted_scopes or creds.scopes) != set(
-        SCOPES[mode]
-    ):
-        raise ValueError("Unexpected scope")
-    check_owner(db, creds, mode, True)
-    write_token(mode, creds)
+    try:
+        creds = flow.run_local_server(
+            host="127.0.0.1",
+            port=port,
+            redirect_uri_trailing_slash=True,
+            prompt="consent",
+            authorization_prompt_message="",
+            success_message="Google returned to JobPilot. Close this tab and check JobPilot for the final connection status.",
+            timeout_seconds=180,
+        )
+    except WSGITimeoutError:
+        raise TimeoutError from None
+    except Warning as exc:
+        if hasattr(exc, "new_scope"):
+            raise permission_error(mode) from None
+        raise
+    except AccessDeniedError:
+        raise ConsentError(
+            "Google denied access. Check the test user and grant the requested permissions."
+        ) from None
+    except InvalidClientError:
+        raise ConsentError(
+            "Google rejected the client credentials. Download the current JSON for this OAuth client."
+        ) from None
+    except InvalidGrantError:
+        raise ConsentError(
+            "Google rejected the sign-in code. Reconnect using a fresh sign-in tab."
+        ) from None
+    except requests.RequestException:
+        raise ConsentError(
+            "Could not reach Google's token server. Check the network and reconnect."
+        ) from None
+    if not creds.refresh_token:
+        raise ConsentError(
+            "Google did not grant offline access. Reconnect and complete consent."
+        )
+    if set(
+        creds.granted_scopes if creds.granted_scopes is not None else creds.scopes
+    ) != set(SCOPES[mode]):
+        raise permission_error(mode)
+    try:
+        check_owner(db, creds, mode, True)
+    except ValueError:
+        raise ConsentError(
+            "Use the verified Google account matching your resume and existing mailbox."
+        ) from None
+    except (RuntimeError, requests.RequestException, KeyError):
+        raise ConsentError(
+            "Could not verify the email address with Google. Reconnect and allow email address access."
+        ) from None
+    try:
+        write_token(mode, creds)
+    except OSError:
+        raise ConsentError(
+            "Could not save authorization locally. Check write access to the private folder."
+        ) from None
 
 
 def load(mode):

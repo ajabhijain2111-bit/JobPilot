@@ -39,18 +39,21 @@ def setup(db):
                     "Keep your existing JSON file. If the app is in testing, add your Gmail address under Audience → Test users."
                 )
                 st.code(gmail.WEB_REDIRECT, language=None)
+            st.caption(
+                "On Google's consent screen, select ‘Send email on your behalf’. Return here to confirm the connection."
+            )
             if st.button("Connect Gmail for applications"):
                 try:
                     gmail.authorize(db, "applications")
+                except gmail.ConsentError as exc:
+                    st.error(str(exc))
                 except TimeoutError:
                     st.error(
                         "Sign-in timed out. Check the Google sign-in tab and try again."
                     )
-                except Exception:  # noqa: BLE001 - keep provider errors and secrets private
+                except Exception as exc:  # noqa: BLE001 - never display provider error contents
                     st.error(
-                        "Could not authorize Gmail. Check the redirect URI, Gmail API, test account and requested permissions."
-                        if port
-                        else "Could not authorize Gmail. Check the Desktop OAuth client, Gmail API and test account."
+                        f"Gmail connection failed ({type(exc).__name__}). Close older sign-in tabs and reconnect."
                     )
                 else:
                     st.rerun()

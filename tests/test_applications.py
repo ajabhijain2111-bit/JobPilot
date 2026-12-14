@@ -46,6 +46,34 @@ def test_application_redirect(tmp_path, monkeypatch, kind, port):
     run.assert_called_once()
 
 
+def test_incomplete_consent_never_saves(monkeypatch):
+    flow = Mock()
+    monkeypatch.setattr(gmail, "oauth_client", lambda _: ({}, 0))
+    monkeypatch.setattr(
+        gmail.InstalledAppFlow, "from_client_config", Mock(return_value=flow)
+    )
+    save = Mock()
+    monkeypatch.setattr(gmail, "write_token", save)
+    warning = Warning("private provider data")
+    warning.new_scope = ["openid"]
+    flow.run_local_server.side_effect = warning
+    with pytest.raises(gmail.ConsentError, match="Send email") as error:
+        gmail.authorize(None, "applications")
+    assert "private provider data" not in str(error.value)
+    flow.run_local_server.side_effect = None
+    credentials = flow.run_local_server.return_value
+    credentials.granted_scopes = []
+    credentials.scopes = gmail.SCOPES["applications"]
+    with pytest.raises(gmail.ConsentError, match="Send email"):
+        gmail.authorize(None, "applications")
+    credentials.granted_scopes = credentials.scopes
+    monkeypatch.setattr(gmail, "identity", lambda *_: "other@example.org")
+    monkeypatch.setattr(resumes, "load", lambda: Mock(email="owner@example.org"))
+    with pytest.raises(gmail.ConsentError, match="resume"):
+        gmail.authorize(None, "applications")
+    save.assert_not_called()
+
+
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     template = core.ROOT / "fixtures/resume.example.json"
