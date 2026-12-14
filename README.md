@@ -37,6 +37,14 @@ The seven initial public boards are Enterpret, Hevo Data, Wayground, Merkle Scie
 
 Schema version 4 stores board settings, run results and job sightings in `private/owner.sqlite`. Keep this file across restarts. Searches never submit applications or contact recruiters. Repeated posting IDs, canonical links and matching company requisitions reuse records. Potential duplicate applications across sites are blocked for review when a similar job is already submitted or unresolved. Record external submissions in Application so the tracker knows about them. The pause control covers job discovery only. Gmail has its own optional worker.
 
+## Tailor a resume
+
+Use **Daily search → Tailor resume** or open **Resumes** in Private. Select a role, review the suggested project order, inspect the project sources and download the PDF or editable Word draft. To reorder projects, remove and reselect them. You can then review the exact attachment in Application. Nothing is submitted.
+
+The local project library lives in `private/resume.json`. A new checkout can use [the fictional template](fixtures/resume.example.json) as a starting point. Replace every example field before use. This file is separate from the SQLite evidence used in application letters. Only mark a project verified after checking your own contribution, tools and measurements. Each project can reference a public GitHub repository. GitHub links in an exported PDF are clickable.
+
+The selector gives more weight to title keywords than description keywords. It uses at most three verified projects. Optional `selections` and `summaries` use a key made from the listing source, a slash and its posting ID. A custom summary appears only with its matching project selection. Listing text is never inserted into the resume. All formatting and selection run locally. Review the Word layout in your editor before printing.
+
 ## Walkthrough
 
 1. **Demo** loads a fictional 2030 graduate, ten listings and three kits in `private/sample.sqlite`. The first three matches score 100, 93 and 85. Their synthetic deadlines are in June 2030. The demo respects actual deadlines and saved status on subsequent runs.

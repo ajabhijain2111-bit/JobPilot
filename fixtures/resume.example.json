@@ -1,0 +1,50 @@
+{
+  "name": "Sample Student",
+  "phone": "000 000 0000",
+  "email": "student@example.org",
+  "github": "https://github.com/example",
+  "school": "Example Institute",
+  "degree": "B.Tech in Computer Science",
+  "years": "2026 - 2030",
+  "employer": "Example Studio | Software Intern",
+  "dates": "May - July 2029",
+  "experience": [
+    "Reproduced defects in a sample catalog."
+  ],
+  "skills": {
+    "Programming": "Python, SQL"
+  },
+  "activities": "Student coding club",
+  "projects": {
+    "api": {
+      "title": "Library Catalog",
+      "tools": "Python, SQLite",
+      "source": "Reviewed example project",
+      "repo": "https://github.com/example/catalog",
+      "bullets": [
+        "Built a search endpoint for a fictional library."
+      ],
+      "tags": [
+        "backend",
+        "API",
+        "SQL"
+      ],
+      "verified": true
+    },
+    "audio": {
+      "title": "Sound classification",
+      "tools": "Python",
+      "source": "Reviewed example project",
+      "bullets": [
+        "Compared audio features on synthetic recordings."
+      ],
+      "tags": [
+        "audio",
+        "speech"
+      ],
+      "verified": true
+    }
+  },
+  "selections": {},
+  "summaries": {}
+}

@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import streamlit as st
 
 from jobpilot import core as c
-from jobpilot import daily_ui, discovery, handoff, handoff_ui, mail
+from jobpilot import daily_ui, discovery, handoff, handoff_ui, mail, resumes
 from jobpilot import polish as ai
 
 st.set_page_config(page_title="JobPilot", layout="wide")
@@ -32,6 +32,7 @@ page = st.sidebar.radio(
         "Discover",
         "Profile",
         "Listings",
+        "Resumes",
         "Application",
         "Alerts",
         "Budget",
@@ -335,6 +336,86 @@ def matches():
                         )
 
 
+def resume_page():
+    if sample:
+        st.info("Resume drafts are available in Private only.")
+        return
+    if not resumes.PROFILE.is_file():
+        st.info(
+            "Set up your reviewed project library in private/resume.json. See README for the local template."
+        )
+        return
+    profile_data = resumes.load()
+    items = c.jobs(db)
+    if not items:
+        st.info("Import a listing to tailor your resume.")
+        return
+    i = st.selectbox(
+        "Choose a job",
+        list(items),
+        key="resume_choice",
+        format_func=lambda k: f"#{k} · {items[k].company} / {items[k].title}",
+    )
+    job = items[i]
+    tailored = resumes.identifier(job) in profile_data.selections
+    st.caption(
+        "Curated project selection"
+        if tailored
+        else "Suggested from title and description keywords. Check the full posting before using this draft."
+    )
+    with st.expander("Listing details"):
+        st.text(job.description)
+    available = {k: v for k, v in profile_data.projects.items() if v.verified}
+    keys = st.multiselect(
+        "Projects in resume order · remove and reselect to reorder",
+        list(available),
+        default=resumes.selection(profile_data, job),
+        format_func=lambda k: available[k].title,
+        max_selections=3,
+        key=f"project-selection-{i}",
+    )
+    if not keys:
+        st.info("Choose up to three relevant projects.")
+        return
+    for k in keys:
+        project = available[k]
+        with st.expander(project.title):
+            st.text(project.source)
+            st.text(
+                "Matching keywords · "
+                + (
+                    ", ".join(resumes.terms(project, job))
+                    or "None in the saved listing"
+                )
+            )
+            if project.repo:
+                st.link_button("Open project on GitHub", project.repo, key="repo-" + k)
+    content = list(resumes.rows(profile_data, job, keys))
+    st.subheader("Review draft")
+    with st.container(border=True):
+        for kind, line, right, _ in content:
+            if kind == "section":
+                st.subheader(line)
+            else:
+                st.text(
+                    ("• " if kind == "bullet" else "")
+                    + line
+                    + ("   ·   " + right if right else "")
+                )
+    st.caption(
+        "Local drafts only. Download and review the exact file before attaching it under Application."
+    )
+    pdf, docx = resumes.generate(profile_data, job, keys)
+    left, right = st.columns(2)
+    left.download_button("Download PDF", pdf, f"Resume-{i}.pdf", "application/pdf")
+    right.download_button(
+        "Download Word",
+        docx,
+        f"Resume-{i}.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+
+
 def application():
     rows = {r["id"]: r for r in c.rank(db)}
     if not rows:
@@ -540,6 +621,7 @@ try:
         "Discover": discover,
         "Profile": profile,
         "Listings": listings,
+        "Resumes": resume_page,
         "Application": application,
         "Alerts": alerts,
         "Budget": budget,

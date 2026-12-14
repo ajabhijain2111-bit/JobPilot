@@ -25,6 +25,11 @@ def review_listing(job):
     st.session_state.listing_choice = job
 
 
+def tailor_resume(job):
+    st.session_state.page = "Resumes"
+    st.session_state.resume_choice = job
+
+
 def dashboard(db, sample):
     if sample:
         st.info("Daily searches use Private only. Open Matches for synthetic examples.")
@@ -100,6 +105,12 @@ def dashboard(db, sample):
                 f"{j.location_label} · {j.source} · Last seen {r['day']} · {r['status'] or 'Review required'}"
             )
             st.text(j.description[:1800])
+            st.button(
+                "Tailor resume",
+                key=f"tailor-{r['job']}",
+                on_click=tailor_resume,
+                args=(r["job"],),
+            )
             if j.listing_url or j.url:
                 st.link_button("View source listing", j.listing_url or j.url)
             st.button(
