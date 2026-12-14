@@ -17,5 +17,7 @@ pytest-cache-files-*/
 *.egg-info/
 .streamlit/secrets.toml
 client_secret*.json
+client-applications*.json
+gmail-applications*.json
 credentials*.json
 token*.json

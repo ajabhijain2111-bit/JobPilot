@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -158,6 +159,17 @@ def reconcile(db, job, attempt, outcome, *, receipt="", attest=False, checked=Fa
         ):
             raise ValueError(
                 "This attempt has already been resolved or is unavailable."
+            )
+        if (
+            row["phase"] == "started"
+            and db.execute(
+                "select 1 from email_applications where attempt=?", (attempt,)
+            ).fetchone()
+            and core.now() - datetime.fromisoformat(row["created"])
+            < timedelta(minutes=2)
+        ):
+            raise ValueError(
+                "Gmail may still be processing. Check Sent and wait two minutes before reconciling."
             )
         if (
             checked

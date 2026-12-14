@@ -183,7 +183,7 @@ def pdf(content):
     else:
         raise ValueError("Select fewer projects to fit a single page.")
     stream = BytesIO()
-    page = Canvas(stream, pagesize=A4)
+    page = Canvas(stream, pagesize=A4, invariant=1)
     page.setTitle(content[0][1] + " | Resume")
     page.setAuthor(content[0][1])
     extra = min(1.2, (H - 2 * MARGIN - height) / max(len(lines), 1))

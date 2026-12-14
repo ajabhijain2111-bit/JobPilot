@@ -193,7 +193,7 @@ def test_upgrade_and_listing_edits(tmp_path):
     d.commit()
     d.close()
     d = c.connect(path=path)
-    assert d.execute("pragma user_version").fetchone()[0] == 4
+    assert d.execute("pragma user_version").fetchone()[0] == 5
     assert d.execute("select message from notifications").fetchone()[0] == "existing"
     kit = c.demo(d)[0]
     packet = h.Packet(job=1, kit=kit, answers=[], files=[])

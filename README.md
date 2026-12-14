@@ -37,6 +37,21 @@ The seven initial public boards are Enterpret, Hevo Data, Wayground, Merkle Scie
 
 Schema version 4 stores board settings, run results and job sightings in `private/owner.sqlite`. Keep this file across restarts. Searches never submit applications or contact recruiters. Repeated posting IDs, canonical links and matching company requisitions reuse records. Potential duplicate applications across sites are blocked for review when a similar job is already submitted or unresolved. Record external submissions in Application so the tracker knows about them. The pause control covers job discovery only. Gmail has its own optional worker.
 
+## Send one approved application by Gmail
+
+Use **Private → Resumes → Gmail for applications**. The scheduled search never sends resumes. No AWS account or OpenAI API key is needed for delivery. Use the same Gmail address as the one on the resume.
+
+1. Create or select a Google Cloud project and [enable the Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com). Configure Google Auth Platform branding and audience. If the app is external and in Testing, add your Gmail address as a test user.
+2. In [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients), create a **Desktop app** OAuth client as described in the [Gmail Python quickstart](https://developers.google.com/workspace/gmail/api/quickstart/python). Download the JSON and save it at `private/client-applications.json`. Keep credentials and tokens local. Never paste them into chat.
+3. Refresh the dashboard and choose **Connect Gmail for applications**. Complete Google consent in your browser. The CLI equivalent is `uv run --locked python -m jobpilot.gmail authorize-applications`. This connection uses [gmail.send](https://developers.google.com/workspace/gmail/api/auth/scopes) and identity verification. It does not read the inbox. Gmail alerts and employer applications have separate local authorizations.
+4. Confirm the employer explicitly accepts email for this vacancy. Verify the employer's own HTTPS posting, location, accepted graduation year, deadline and timezone, pay, part-time arrangement, authorization, dates, hours, duration and must-haves in **Listings**. Unknown details block sending. An aggregator link or generic contact mailbox is insufficient.
+5. Open **Resumes**, choose projects and check the proposed email. Direct employer board instructions may prefill one address. Otherwise enter the exact recipient and copy the employer's application instruction. Include all requested answers and any required subject format. Only one PDF is supported. Use the portal if the employer requires another channel or more files.
+6. Inspect **Review exact attachment**, verify the details and click **Approve and send this email once**. This immediately sends the displayed draft using [Gmail's message API](https://developers.google.com/workspace/gmail/api/guides/sending). There is no later background send. Changing the payload requires a fresh approval.
+
+Schema 5 stores the sender, recipient, fingerprints, status and Gmail message ID locally. Gmail acceptance is not proof of employer receipt. An interrupted or uncertain send blocks repeat attempts. Check Gmail Sent and resolve under **Application**. Never mark an unclear outcome as unsent just to try again.
+
+In **Profile**, select remote mode, paid only and part-time only to focus discovery. Listings with unclear pay or hours stay visible for review. Search terms are hints. Verify each listing against the employer's instructions.
+
 ## Tailor a resume
 
 Use **Daily search → Tailor resume** or open **Resumes** in Private. Select a role, review the suggested project order, inspect the project sources and download the PDF or editable Word draft. To reorder projects, remove and reselect them. You can then review the exact attachment in Application. Nothing is submitted.
@@ -52,7 +67,7 @@ The selector gives more weight to title keywords than description keywords. It u
 3. **Listings** accepts pasted text with manually entered criteria or a UTF-8 CSV matching [the fixture](fixtures/jobs.csv). Title and company identify the listing. Leave unknown values empty. Enter accepted years, locations and skill tags as exact values separated by `|`. Dates use ISO format. Give deadlines a time and UTC offset. A missing offset needs review. Keep date-only deadlines in the description until verified.
 4. Check start date (`availability`), weekly hours, duration, authorization, remote permission, other mandatory criteria (`must`) and open status individually using yes, no or blank. Use a location specific enough to establish feasibility. A country preference alone cannot establish that you can relocate. Verify mandatory skills separately from the scored skill tags. A missing tag indicates a gap in evidence.
 5. **Matches** separates explicit failures from unresolved checks. A deadline closes at the specified instant. The top three eligible roles above or at the cutoff get priority. Required skill coverage earns up to 60 points, project evidence for a required skill earns 25, and preferred coverage earns up to 15. An empty preferred list earns zero preferred points. Ties use job ID. Scores measure fit for review and cannot predict interviews.
-6. **Application** shows the draft, recommended evidence order, gaps and official link. Verify the destination yourself. HTTPS validation cannot establish employer ownership. Open and submit manually. Record saved and submitted separately. Submission requires either a reference or your explicit attestation. Nothing sends applications, contacts recruiters, reads mail or crawls job sites.
+6. **Application** shows the draft, recommended evidence order, gaps and official link. Verify the destination yourself. HTTPS validation cannot establish employer ownership. Submit portal applications manually. Record saved and submitted separately. Submission requires either a reference or your explicit attestation. Email applications use the separate approval workflow in Resumes.
 
 ## CLI
 
@@ -147,7 +162,7 @@ uv run --locked python -m jobpilot.discovery github owner/repository
 
 ## Milestone 4 · Review and manual submission
 
-JobPilot has no employer submission integration. You open the portal, fill in fields, attach files and submit yourself. Approval records your local decision. It does not grant access to an employer system. A public listing URL or a Gmail connection cannot authorize submission.
+For employer portals, open the portal, fill in fields, attach files and submit yourself. Manual approval records your local decision. It does not grant access to an employer system. A public listing URL or a Gmail connection cannot authorize portal submission.
 
 1. Open **Application**, select an eligible role and prepare a current local kit. Inspect the official listing and all portal questions. The approval screen uses the displayed local draft. Optional OpenAI polish remains a separate suggestion.
 2. Set the question count and enter every required question and answer. Select the exact PDF or DOCX files you intend to attach, up to 10 MB each. Blank or duplicate questions and missing or placeholder answers block approval. JobPilot cannot see the portal, so you must verify that the list is complete. Never enter passwords, payment details or access codes.

@@ -4,8 +4,16 @@ from tempfile import TemporaryDirectory
 
 import streamlit as st
 
+from jobpilot import (
+    applications_ui,
+    daily_ui,
+    discovery,
+    handoff,
+    handoff_ui,
+    mail,
+    resumes,
+)
 from jobpilot import core as c
-from jobpilot import daily_ui, discovery, handoff, handoff_ui, mail, resumes
 from jobpilot import polish as ai
 
 st.set_page_config(page_title="JobPilot", layout="wide")
@@ -39,7 +47,7 @@ page = st.sidebar.radio(
     ],
     key="page",
 )
-st.sidebar.caption("Local SQLite · Manual submission only")
+st.sidebar.caption("Local SQLite · Individual approval required")
 db = c.connect(sample)
 if sample and not db.execute("select 1 from profile").fetchone():
     c.demo(db)
@@ -80,6 +88,8 @@ def profile():
         modes = st.text_input("Work modes", p.modes)
         roles = st.text_input("Role types", p.roles)
         cutoff = st.slider("Minimum fit", 0, 100, p.cutoff)
+        paid = st.checkbox("Paid only", p.paid_only)
+        part_time = st.checkbox("Part-time only", p.part_time_only)
         if st.form_submit_button("Save preferences"):
             c.save(
                 db,
@@ -89,6 +99,8 @@ def profile():
                     modes=modes,
                     roles=roles,
                     cutoff=cutoff,
+                    paid_only=paid,
+                    part_time_only=part_time,
                 ),
             )
             st.rerun()
@@ -233,6 +245,8 @@ def listings():
     )
     labels = {
         "availability": "Start date works for me",
+        "paid": "Paid internship confirmed",
+        "part_time": "Part-time arrangement confirmed",
         "hours": "Weekly hours work for me",
         "duration": "Duration works for me",
         "remote_allowed": "Remote work allowed from my location",
@@ -259,6 +273,8 @@ def listings():
             col = cols[n % 2]
             if k in (
                 "availability",
+                "paid",
+                "part_time",
                 "hours",
                 "duration",
                 "remote_allowed",
@@ -340,6 +356,7 @@ def resume_page():
     if sample:
         st.info("Resume drafts are available in Private only.")
         return
+    applications_ui.setup(db)
     if not resumes.PROFILE.is_file():
         st.info(
             "Set up your reviewed project library in private/resume.json. See README for the local template."
@@ -403,7 +420,7 @@ def resume_page():
                     + ("   ·   " + right if right else "")
                 )
     st.caption(
-        "Local drafts only. Download and review the exact file before attaching it under Application."
+        "Review your resume before applying. Use Application for portals or the email section below for employer-approved email applications."
     )
     pdf, docx = resumes.generate(profile_data, job, keys)
     left, right = st.columns(2)
@@ -414,6 +431,7 @@ def resume_page():
         f"Resume-{i}.docx",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
+    applications_ui.panel(db, i, profile_data, keys)
 
 
 def application():
@@ -429,7 +447,7 @@ def application():
     st.text(m["state"] + " · " + m["status"])
     previous = handoff.latest(db, i)
     if previous:
-        with st.expander("Manual handoff history"):
+        with st.expander("Application attempt history"):
             st.table(
                 [
                     dict(r)

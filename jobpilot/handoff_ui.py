@@ -88,7 +88,15 @@ def review(db, sample, i, kit, previous):
 
 def resolve(db, sample, i, attempt):
     number = attempt["id"]
-    st.subheader(f"Manual handoff #{number}")
+    email = db.execute(
+        "select recipient from email_applications where attempt=?", (number,)
+    ).fetchone()
+    st.subheader(f"Application attempt #{number}")
+    if email:
+        st.text("Gmail recipient · " + email[0])
+        st.warning(
+            "Check Gmail Sent for this exact recipient and resume. Only confirm not sent after verifying that Gmail did not send it."
+        )
     active_id, packet = st.session_state.get("active_packet", (None, None))
     try:
         current, _ = core.current_kit(db, i)
@@ -107,7 +115,7 @@ def resolve(db, sample, i, attempt):
         st.info(
             "Submit only once, yourself. If anything differs, stop and reconcile below before preparing another application."
         )
-    else:
+    elif not email:
         st.warning(
             "An earlier handoff may have succeeded. Check the portal or your receipt before continuing. No retry is available while the outcome is unclear."
         )

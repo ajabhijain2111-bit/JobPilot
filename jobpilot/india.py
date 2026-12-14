@@ -37,6 +37,49 @@ def is_india(job):
     return job.role == "internship" and bool(INDIA.search(job.location_label))
 
 
+def fits_search(job, p):
+    text = job.title + " " + job.description
+    if core.tags(p.modes) == {"remote"} and not remote_lead(job):
+        return False
+    if p.paid_only and (
+        job.paid == "no"
+        or (
+            not job.paid
+            and re.search(
+                r"\b(?:unpaid|un-paid|no stipend|without (?:pay|stipend)|unremunerated)\b",
+                text,
+                re.IGNORECASE,
+            )
+        )
+    ):
+        return False
+    return not (
+        p.part_time_only
+        and (
+            job.part_time == "no"
+            or not job.part_time
+            and re.search(r"\bfull[ -]?time\b", text, re.IGNORECASE)
+            and not re.search(r"\bpart[ -]?time\b", text, re.IGNORECASE)
+        )
+    )
+
+
+def remote_lead(job):
+    """A discovery hint only. Never use a keyword as proof of eligibility."""
+    if job.remote_allowed == "no" or job.mode and job.mode.casefold() != "remote":
+        return False
+    text = f"{job.title} {job.location_label} {job.description}"
+    if re.search(
+        r"\b(?:not remote|no remote|non.remote|hybrid|on.site only|office only|remote sensing)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        return False
+    return job.mode.casefold() == "remote" or bool(
+        re.search(r"\b(?:remote(?:ly)?|work.from.home|wfh)\b", text, re.IGNORECASE)
+    )
+
+
 def board_jobs(provider, token, company):
     if not valid_token(token) or provider not in PROVIDERS:
         raise ValueError("Invalid board.")

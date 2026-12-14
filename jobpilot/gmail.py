@@ -24,6 +24,7 @@ SCOPES = {
         "https://www.googleapis.com/auth/userinfo.email",
     ],
 }
+SCOPES["applications"] = list(SCOPES["send"])
 
 
 def token_path(mode):
@@ -82,7 +83,7 @@ def check_owner(db, creds, mode, setup=False):
     with db:
         db.execute("begin immediate")
         row = db.execute("select owner from mailbox").fetchone()
-        if not row and setup and mode == "read":
+        if not row and setup and mode in ("read", "applications"):
             db.execute("insert into mailbox values(?)", (owner,))
         elif not row or row[0] != owner:
             raise ValueError("Account mismatch")
@@ -189,7 +190,14 @@ def sync(db, creds):
 def main():
     parser = argparse.ArgumentParser(description="Private workspace Gmail integration")
     parser.add_argument(
-        "action", choices=["authorize-read", "authorize-send", "check", "watch"]
+        "action",
+        choices=[
+            "authorize-read",
+            "authorize-send",
+            "authorize-applications",
+            "check",
+            "watch",
+        ],
     )
     parser.add_argument(
         "--delivery", choices=["local", "email", "digest"], default="local"

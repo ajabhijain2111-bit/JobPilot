@@ -38,8 +38,14 @@ def dashboard(db, sample):
     last = db.execute("select * from searches order by id desc limit 1").fetchone()
     running = bool(last and last["state"] == "running")
     st.subheader("India internships")
+    profile = core.profile(db)
+    remote_only = core.tags(profile.modes) == {"remote"}
+    if remote_only:
+        st.info(
+            "Remote from India only. These listings mention remote work. Verify permission to work from your location before applying."
+        )
     st.caption(
-        "Daily at 9 AM IST with the local scheduler · Discovery only · You submit manually"
+        "Daily at 9 AM IST · Searches never submit applications. Email requires individual approval."
     )
     controls = st.columns(3)
     if controls[0].button(
@@ -88,6 +94,8 @@ def dashboard(db, sample):
     hits = []
     for r in found:
         j = core.Job.model_validate_json(r["data"])
+        if not india.fits_search(j, profile):
+            continue
         if tech and not india.TECH.search(j.title):
             continue
         if hide and (
@@ -101,6 +109,10 @@ def dashboard(db, sample):
     )
     for r, j in hits:
         with st.expander(f"#{r['job']} · {j.company} / {j.title}"):
+            if profile.paid_only and j.paid != "yes":
+                st.warning("Pay unconfirmed · verify stipend before applying.")
+            if profile.part_time_only and j.part_time != "yes":
+                st.caption("Verify part-time schedule, hours and dates.")
             st.text(
                 f"{j.location_label} · {j.source} · Last seen {r['day']} · {r['status'] or 'Review required'}"
             )

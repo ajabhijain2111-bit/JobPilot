@@ -32,6 +32,8 @@ def connect(demo=False, path=None):
         db.executescript(Path(__file__).with_name("handoff.sql").read_text())
     if db.execute("pragma user_version").fetchone()[0] == 3:
         db.executescript(Path(__file__).with_name("daily.sql").read_text())
+    if db.execute("pragma user_version").fetchone()[0] == 4:
+        db.executescript(Path(__file__).with_name("applications.sql").read_text())
     return db
 
 
@@ -75,6 +77,8 @@ class Profile(Data):
     modes: str = "remote|onsite|hybrid"
     roles: str = "internship"
     cutoff: int = 50
+    paid_only: bool = False
+    part_time_only: bool = False
 
     @field_validator("cutoff")
     @classmethod
@@ -103,6 +107,8 @@ class Job(Data):
     required: str = ""
     preferred: str = ""
     availability: Literal["yes", "no", ""] = ""
+    paid: Literal["yes", "no", ""] = ""
+    part_time: Literal["yes", "no", ""] = ""
     hours: Literal["yes", "no", ""] = ""
     duration: Literal["yes", "no", ""] = ""
     remote_allowed: Literal["yes", "no", ""] = ""
@@ -326,6 +332,10 @@ def evaluate(j, p, ev, at):
         elif not tags(v) & tags(allowed):
             fail.append(name)
     checks = ["availability", "hours", "duration", "authorization", "must", "open"]
+    if p.paid_only:
+        checks.append("paid")
+    if p.part_time_only:
+        checks.append("part_time")
     if "remote" in tags(j.mode):
         checks.append("remote_allowed")
     for field in checks:

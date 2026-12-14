@@ -113,8 +113,13 @@ def check(db, manual=False):
         (r["provider"] + "/" + r["token"], tuple(r))
         for r in db.execute("select provider,token,company from boards where enabled=1")
     ]
+    profile = core.profile(db)
+    remote_only = core.tags(profile.modes) == {"remote"}
     if india.jooble_key():
-        tasks.extend(("jooble/" + q, None) for q in india.QUERIES)
+        prefix = "remote " if remote_only else ""
+        if profile.part_time_only:
+            prefix += "part time "
+        tasks.extend(("jooble/" + prefix + q, None) for q in india.QUERIES)
     jooble_failed = False
     for name, params in tasks:
         if not active(db, run):
@@ -134,6 +139,7 @@ def check(db, manual=False):
                 db, run, name, [], "Unavailable · check access, board name or quota"
             )
         else:
+            items = [j for j in items if india.fits_search(j, profile)]
             store_results(db, run, name, items, "OK")
     with db:
         db.execute("begin immediate")
