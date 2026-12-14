@@ -1,4 +1,5 @@
 import base64
+import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from email import policy
@@ -10,6 +11,39 @@ from streamlit.testing.v1 import AppTest
 
 from jobpilot import applications as a
 from jobpilot import core, gmail, handoff, india, resumes
+
+
+@pytest.mark.parametrize("kind,port", [("web", 8765), ("installed", 0)])
+def test_application_redirect(tmp_path, monkeypatch, kind, port):
+    monkeypatch.setattr(gmail, "PRIVATE", tmp_path)
+    client = {
+        "client_id": "example",
+        "client_secret": "test",
+        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+        "token_uri": "https://oauth2.googleapis.com/token",
+    }
+    path = tmp_path / "client-applications.json"
+    path.write_text(json.dumps({kind: client}), encoding="utf-8-sig")
+    flow = gmail.InstalledAppFlow.from_client_config(
+        {kind: client}, gmail.SCOPES["applications"]
+    )
+    run = Mock(side_effect=TimeoutError)
+    monkeypatch.setattr(flow, "run_local_server", run)
+    monkeypatch.setattr(
+        gmail.InstalledAppFlow, "from_client_config", Mock(return_value=flow)
+    )
+    with pytest.raises(TimeoutError):
+        gmail.authorize(None, "applications")
+    args = run.call_args.kwargs
+    assert args["host"] == "127.0.0.1" and args["port"] == port
+    assert args["redirect_uri_trailing_slash"]
+    if port:
+        assert gmail.WEB_REDIRECT == f"http://{args['host']}:{port}/"
+    client["token_uri"] = "https://example.org/token"
+    path.write_text(json.dumps({kind: client}))
+    with pytest.raises(ValueError):
+        gmail.authorize(None, "applications")
+    run.assert_called_once()
 
 
 @pytest.fixture

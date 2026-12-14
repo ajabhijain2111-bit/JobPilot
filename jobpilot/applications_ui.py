@@ -18,19 +18,39 @@ def setup(db):
         else:
             st.info("Sending is off. No Gmail application authorization is saved.")
         st.caption(
-            "Use a Google Cloud Desktop OAuth client with Gmail API enabled. This permission is separate from reply alerts. Use the Gmail account shown on your resume."
+            "Enable the Gmail API and use the Google account shown on your resume. This permission is separate from reply alerts."
         )
         st.link_button(
             "Open Google Auth clients", "https://console.cloud.google.com/auth/clients"
         )
         st.code("private/client-applications.json", language=None)
         if (gmail.PRIVATE / "client-applications.json").is_file():
+            try:
+                _, port = gmail.oauth_client("applications")
+            except (TypeError, ValueError, OSError):
+                st.error(
+                    "Cannot read the Google OAuth client. Download the original Desktop or Web application JSON from Google Auth clients."
+                )
+                return bool(ready and row)
+            if port:
+                st.info(
+                    "Web application detected. Open this client in Google Auth clients. "
+                    "Under Authorized redirect URIs, add the exact address below, including the final slash, and save. "
+                    "Keep your existing JSON file. If the app is in testing, add your Gmail address under Audience → Test users."
+                )
+                st.code(gmail.WEB_REDIRECT, language=None)
             if st.button("Connect Gmail for applications"):
                 try:
                     gmail.authorize(db, "applications")
+                except TimeoutError:
+                    st.error(
+                        "Sign-in timed out. Check the Google sign-in tab and try again."
+                    )
                 except Exception:  # noqa: BLE001 - keep provider errors and secrets private
                     st.error(
-                        "Could not authorize Gmail. Check the Desktop OAuth client, Gmail API and test account."
+                        "Could not authorize Gmail. Check the redirect URI, Gmail API, test account and requested permissions."
+                        if port
+                        else "Could not authorize Gmail. Check the Desktop OAuth client, Gmail API and test account."
                     )
                 else:
                     st.rerun()

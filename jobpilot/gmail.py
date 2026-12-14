@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import json
 import re
 import time
 from email.message import EmailMessage
@@ -15,6 +16,8 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from . import core, mail
 
 PRIVATE = core.ROOT / "private"
+WEB_PORT = 8765
+WEB_REDIRECT = f"http://127.0.0.1:{WEB_PORT}/"
 BASE = "https://gmail.googleapis.com/gmail/v1/users/me/"
 SCOPES = {
     "read": ["https://www.googleapis.com/auth/gmail.readonly"],
@@ -90,13 +93,36 @@ def check_owner(db, creds, mode, setup=False):
     return owner
 
 
+def oauth_client(mode):
+    path = PRIVATE / f"client-{mode}.json"
+    config = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(config, dict):
+        raise TypeError("Invalid OAuth client")
+    web = mode == "applications" and "web" in config
+    key = "web" if web else "installed"
+    client = config.get(key)
+    if (
+        not isinstance(client, dict)
+        or not client.get("client_id")
+        or not client.get("client_secret")
+        or client.get("auth_uri")
+        not in (
+            "https://accounts.google.com/o/oauth2/auth",
+            "https://accounts.google.com/o/oauth2/v2/auth",
+        )
+        or client.get("token_uri") != "https://oauth2.googleapis.com/token"
+    ):
+        raise ValueError("Invalid Google OAuth client")
+    return {key: client}, WEB_PORT if web else 0
+
+
 def authorize(db, mode):
-    flow = InstalledAppFlow.from_client_secrets_file(
-        str(PRIVATE / f"client-{mode}.json"), SCOPES[mode]
-    )
+    config, port = oauth_client(mode)
+    flow = InstalledAppFlow.from_client_config(config, SCOPES[mode])
     creds = flow.run_local_server(
         host="127.0.0.1",
-        port=0,
+        port=port,
+        redirect_uri_trailing_slash=True,
         prompt="consent",
         authorization_prompt_message="",
         timeout_seconds=180,
