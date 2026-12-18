@@ -12,6 +12,7 @@ from jobpilot import (
     handoff_ui,
     mail,
     resumes,
+    sheet_csv,
 )
 from jobpilot import core as c
 from jobpilot import polish as ai
@@ -220,7 +221,10 @@ def discover():
 
 
 def listings():
-    upload(["csv"], c.import_csv)
+    st.caption(
+        "To import JobPilot leads from Google Sheets, download the Listings tab as CSV. Review pay, hours, dates and remote eligibility before applying."
+    )
+    upload(["csv"], sheet_csv.import_listings)
     items = c.jobs(db)
     i = st.selectbox(
         "Paste or review a listing",
