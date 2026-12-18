@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>JobPilot • Personal setup</title>
+<style>
+body{margin:0;background:#f0f5f5;color:#193446;font:16px/1.55 system-ui}
+main{max-width:700px;margin:4vh auto;padding:34px;background:white;border-radius:18px}
+h1{letter-spacing:-1px;line-height:1.15}small{font-weight:700;color:#17645a;letter-spacing:1px}
+a,button{display:inline-block;font:inherit;font-weight:600;color:white;background:#116658;border:none;border-radius:8px;padding:10px 15px;text-decoration:none;cursor:pointer}
+button{background:#163d55}
+li{margin:15px 0}aside{background:#fff4d8;padding:14px;border-left:4px solid #dcac48}#status{color:#116658;font-weight:600}
+</style></head>
+<body><main><small>JOBPILOT &nbsp; / &nbsp; ONE-TIME SETUP</small>
+<h1>Set up approvals on your phone</h1>
+<aside>This file includes your private resume. Use only <strong>OWNER_ADDRESS</strong>. Keep this page, the script project, PDFs and workbook private. Never paste this into your college sheet or GitHub.</aside>
+<ol>
+<li>Open a new Apps Script project and verify the personal account using the profile picture at the top right. Switch accounts before pasting anything.</li>
+<a href="https://script.new" rel="noreferrer noopener" target="_blank">Open Google Apps Script ↗</a>
+<li>Return to this page and copy the installer. In the new project's <b>Code.gs</b> editor, press <b>Ctrl+A</b>, <b>Ctrl+V</b> and <b>Ctrl+S</b>. Name the project JobPilot Personal.</li>
+<button id="copy">Copy private installer</button>
+<div role="status" id="status"></div>
+<li>Choose <b>installPersonal</b> in the function dropdown and click <b>Run</b>. Review access to Drive, spreadsheets, triggers, your email address and sending mail. Installation creates drafts and sends no applications.</li>
+<li>Open the link in the execution log or search personal Drive for <b>JobPilot • Personal approvals</b>. On your phone, check <b>Open</b> beside a role in <b>Inbox</b> and switch to <b>Review</b>.</li>
+</ol>
+<p>Review the employer's instructions, email and PDF. Complete the eligibility details. Tick B16 and type the exact code from B17 into B18 only to send immediately. Never approve through a second device or another tracker for the same role.</p>
+<p><b>Pause</b> by clearing Home B2. The college search remains independent. The app checks hourly while enabled. The code on your clipboard includes personal information. Copy some ordinary text after pasting to replace it.</p>
+<textarea hidden readonly id="private">PRIVATE_SCRIPT</textarea>
+<script>
+document.querySelector('#copy').onclick=async()=>{
+ const status=document.querySelector('#status');
+ try{
+  await navigator.clipboard.writeText(document.querySelector('#private').value);
+  status.textContent='Copied. Paste only in the new personal project.';
+ }catch(e){
+  const box=document.querySelector('#private');box.hidden=false;box.select();
+  status.textContent='Press Ctrl+C to copy the selected script.';
+ }
+};
+</script></main></body></html>
