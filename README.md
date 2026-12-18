@@ -1,6 +1,12 @@
 # JobPilot
 
-Local internship matching and manual application tracking for one owner. Milestone 1 needs Python 3.11+ and uv. Run commands from this directory. The first sync downloads dependencies. The demo then runs offline.
+JobPilot finds internships, prepares tailored resumes and tracks applications for one owner. Email submissions require individual approval.
+
+- [Google Sheets daily search](sheets/README.md) runs while your PC is off. Use Control B2 to stop or resume.
+- [Personal phone approvals](sheets/PERSONAL.md) prepares drafts in a separate private Google account.
+- [Optional AWS search](deploy/README.md) requires an explicit deployment and can incur charges.
+
+Choose one daily search scheduler to avoid overlapping searches. The local app needs Python 3.11+ and uv. Run commands from this directory. The first sync downloads dependencies. The demo then runs offline.
 
 ## Windows PowerShell
 
@@ -29,7 +35,7 @@ For a new installation on Windows with India Standard Time, register the current
 .\.venv\Scripts\python -m jobpilot.daily resume
 ```
 
-**Pause daily search** stops future checks and discards results of a board request in progress. **Resume daily search** restores the schedule and preserves applications. **Check now** performs a manual refresh. Click **Refresh results** to see progress. The daily task runs at 9 AM IST and catches up at sign-in. Your PC must be on, online and signed in. A missed day does not create a backlog of applications. To unregister the task run `.\schedule.ps1 -Remove`. On macOS or Linux, schedule `.venv/bin/python -m jobpilot.daily tick` from the project directory at 09:00 Asia/Kolkata and enable discovery in the UI.
+**Stop daily search** stops future checks and discards results of a board request in progress. **Resume daily search** restores the schedule and preserves applications. **Check now** performs a manual refresh. Click **Refresh results** to see progress. The daily task runs at 9 AM IST and catches up at sign-in. Your PC must be on, online and signed in for local searches. A missed day does not create a backlog of applications. To unregister the task run `.\schedule.ps1 -Remove`. For AWS, see [Run searches on AWS Lambda](deploy/README.md).
 
 The seven initial public boards are Enterpret, Hevo Data, Wayground, Merkle Science, Composio, Airbound and Atlys. Use **Manage company boards** to choose more. These [Greenhouse](https://developers.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api) and [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) searches use public listing endpoints. They cover configured employers only. The location filter looks for India, known Indian locations or an explicit Indian country code. Generic remote roles are excluded. Confirm the actual location and other eligibility details before applying. Turn off the technical title filter to see all imported internships. Last seen dates reflect observations. Missing listings are retained for review.
 

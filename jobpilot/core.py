@@ -7,9 +7,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote_plus, urlsplit, urlunsplit
 
-from docx import Document
 from pydantic import BaseModel, ConfigDict, HttpUrl, field_validator
-from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -170,6 +168,9 @@ def confirm(db, body, skills, project=False, suggestion=None, source="manual"):
 
 
 def extract(db, path):
+    from docx import Document
+    from pypdf import PdfReader
+
     if not path.is_file() or path.stat().st_size > 10_000_000:
         raise ValueError("Choose a file under 10 MB")
     try:
