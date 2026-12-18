@@ -105,7 +105,7 @@ def store_results(db, run, name, items, status):
         )
 
 
-def check(db, manual=False):
+def check(db, manual=False, permitted=None):
     run = start(db, manual)
     if isinstance(run, str):
         return run
@@ -122,7 +122,7 @@ def check(db, manual=False):
         tasks.extend(("jooble/" + prefix + q, None) for q in india.QUERIES)
     jooble_failed = False
     for name, params in tasks:
-        if not active(db, run):
+        if not active(db, run) or (permitted is not None and not permitted()):
             return "stopped"
         if not params and jooble_failed:
             continue
@@ -162,6 +162,14 @@ def main():
     args = p.parse_args()
     db = core.connect()
     try:
+        from . import cloud
+
+        if cloud.MARKER.exists():
+            if args.command in ("tick", "now"):
+                print("New AWS listings:", cloud.sync(db))
+            else:
+                print(cloud.remote("stop" if args.command == "pause" else args.command))
+            return
         if args.command == "pause":
             enable(db, False)
         if args.command == "resume":

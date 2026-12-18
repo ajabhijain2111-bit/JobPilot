@@ -15,7 +15,8 @@ if ($Remove) {
 if (-not (Test-Path -LiteralPath $python)) { throw 'Run uv sync --locked first.' }
 if ((Get-TimeZone).Id -ne 'India Standard Time') { throw 'This Windows trigger requires the India Standard Time system timezone.' }
 $action = New-ScheduledTaskAction -Execute $python -Argument '-m jobpilot.daily tick' -WorkingDirectory $PSScriptRoot
-$daily = New-ScheduledTaskTrigger -Daily -At '09:00'
+$time = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'private\aws.enabled')) { '09:20' } else { '09:00' }
+$daily = New-ScheduledTaskTrigger -Daily -At $time
 $login = New-ScheduledTaskTrigger -AtLogOn -User $owner
 $principal = New-ScheduledTaskPrincipal -UserId $owner -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 45) -MultipleInstances IgnoreNew

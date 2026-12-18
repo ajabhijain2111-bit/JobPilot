@@ -203,9 +203,10 @@ def test_controls(tmp_path, monkeypatch):
     app = AppTest.from_file(str(c.ROOT / "app.py"), default_timeout=20).run()
     assert app.radio[0].value == "Private"
     app.button[0].click().run()
-    assert not app.exception and app.button[0].label == "Pause daily search"
+    assert not app.exception and app.button[0].label == "Stop daily search"
     launch.assert_called_once_with(False)
     app.button[0].click().run()
+    assert app.button[0].label == "Resume daily search"
     assert app.button[1].disabled
     conn = connect(path=path)
     assert not daily.control(conn)["enabled"]
